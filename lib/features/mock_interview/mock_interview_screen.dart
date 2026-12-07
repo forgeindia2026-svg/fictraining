@@ -41,6 +41,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   String? _cameraNote;
   String? _liveSnapshotBase64;
   bool _snapshotSent = false;
+  String _evaluatingStatus = 'Uploading recorded interview video...';
 
   _CallPhase _phase = _CallPhase.lobby;
 
@@ -107,7 +108,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       );
       CameraController ctrl = CameraController(
         front,
-        ResolutionPreset.medium,
+        ResolutionPreset.low,
         enableAudio: true,
       );
       try {
@@ -116,7 +117,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
         await ctrl.dispose();
         ctrl = CameraController(
           front,
-          ResolutionPreset.medium,
+          ResolutionPreset.low,
           enableAudio: false,
         );
         await ctrl.initialize();
@@ -312,7 +313,10 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     _answerElapsedTimer?.cancel();
     _liveHeartbeatTimer?.cancel();
 
-    setState(() => _phase = _CallPhase.evaluating);
+    setState(() {
+      _phase = _CallPhase.evaluating;
+      _evaluatingStatus = 'Stopping & uploading recorded interview video...';
+    });
     final firstName = (widget.controller.candidate?.fullName ?? 'Candidate')
         .split(RegExp(r'\s+'))
         .first;
@@ -332,6 +336,13 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     }
 
     final recordingUrl = await _stopAndUploadRecording();
+    if (mounted) {
+      setState(() {
+        _evaluatingStatus = recordingUrl != null
+            ? 'Video uploaded! Saving interview scorecard...'
+            : 'Saving interview scorecard...';
+      });
+    }
     await widget.controller.evaluateConversationalTranscript(
       _qaTranscript,
       recordingUrl: recordingUrl,
@@ -355,21 +366,51 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       final xfile = await _cameraController!.stopVideoRecording();
       _isRecordingVideo = false;
       if (!widget.controller.isLiveMode) return null;
-      final bytes = await xfile.readAsBytes();
-      if (bytes.isEmpty) return null;
       final loginTag = (widget.controller.candidate?.loginId ?? 'candidate')
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z0-9_-]'), '_');
       final ext = kIsWeb ? 'webm' : 'mp4';
       final fileName =
           '${loginTag}_mock_${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+      if (!kIsWeb && xfile.path.isNotEmpty) {
+        final sizeBytes = await xfile.length();
+        final mb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
+        if (mounted) {
+          setState(
+            () => _evaluatingStatus = 'Uploading recorded video ($mb MB)...',
+          );
+        }
+        return await widget.controller.apiClient.uploadCandidateMediaFile(
+          filePath: xfile.path,
+          fileName: fileName,
+          category: 'mock_interview',
+        );
+      }
+
+      final bytes = await xfile.readAsBytes();
+      if (bytes.isEmpty) return null;
+      final mb = (bytes.length / (1024 * 1024)).toStringAsFixed(1);
+      if (mounted) {
+        setState(
+          () => _evaluatingStatus = 'Uploading recorded video ($mb MB)...',
+        );
+      }
       return await widget.controller.apiClient.uploadCandidateMediaBytes(
         bytes: bytes,
         fileName: fileName,
         category: 'mock_interview',
       );
-    } catch (_) {
+    } catch (e) {
       _isRecordingVideo = false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Video upload warning: $e'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
       return null;
     }
   }
@@ -615,8 +656,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
                                     'AI Interviewer is speaking...',
                                   _CallPhase.candidateListening =>
                                     'Your turn — Speak naturally (${_formatClock(_answerSecondsElapsed)})',
-                                  _CallPhase.evaluating =>
-                                    'Generating your Ollama AI HR Scorecard...',
+                                  _CallPhase.evaluating => _evaluatingStatus,
                                   _ => '',
                                 },
                                 style: TextStyle(

@@ -232,6 +232,33 @@ class FicApiClient {
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
+  Future<String?> uploadCandidateMediaFile({
+    required String filePath,
+    required String fileName,
+    String category = 'mock_interview',
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl/candidate/media/upload?category=${Uri.encodeQueryComponent(category)}',
+    );
+    final req = http.MultipartRequest('POST', uri);
+    if (_accessToken != null) {
+      req.headers['Authorization'] = 'Bearer $_accessToken';
+    }
+    req.files.add(
+      await http.MultipartFile.fromPath('file', filePath, filename: fileName),
+    );
+    final streamed = await req.send().timeout(const Duration(seconds: 180));
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      return decoded['url']?.toString();
+    }
+    throw ApiException(
+      'Video upload failed (${res.statusCode})',
+      statusCode: res.statusCode,
+    );
+  }
+
   Future<String?> uploadCandidateMediaBytes({
     required Uint8List bytes,
     required String fileName,
