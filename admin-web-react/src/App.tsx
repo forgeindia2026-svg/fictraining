@@ -145,6 +145,7 @@ export default function App() {
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [isOnboarding, setIsOnboarding] = useState(false);
   const [generatedCreds, setGeneratedCreds] = useState<string | null>(null);
 
   // Add Bank Form State
@@ -240,13 +241,20 @@ export default function App() {
 
   async function handleOnboardCandidate(e: React.FormEvent) {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!newName.trim() || isOnboarding) return;
     const bank = banks.find((b) => b.id === newBankId) ?? banks[0];
-    const seq = String(candidates.length + 1).padStart(2, '0');
-    const createdLoginId = `FIC-${bank.code}-2026-${seq}`;
+    const usedIds = new Set(candidates.map((c) => c.loginId.toUpperCase()));
+    let seqNum = candidates.length + 1;
+    let createdLoginId = `FIC-${bank.code}-2026-${String(seqNum).padStart(2, '0')}`;
+    while (usedIds.has(createdLoginId.toUpperCase())) {
+      seqNum += 1;
+      createdLoginId = `FIC-${bank.code}-2026-${String(seqNum).padStart(2, '0')}`;
+    }
     const tempPassword = `${bank.code.toLowerCase()}@${Math.floor(100 + Math.random() * 900)}`;
 
     if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      setIsOnboarding(true);
+      setGeneratedCreds('Creating candidate in live database...');
       try {
         const res = await fetch(`${API_BASE_URL}/admin/candidates`, {
           method: 'POST',
@@ -268,15 +276,32 @@ export default function App() {
           setGeneratedCreds(`Failed to onboard candidate: ${errText || res.status}`);
           return;
         }
-        await loadLiveBanksAndModules(adminUser.token);
+        const saved = (await res.json()) as { id?: string };
+        setCandidates((prev) => [
+          {
+            id: saved.id ?? `cand-${Date.now()}`,
+            loginId: createdLoginId,
+            fullName: newName.trim(),
+            email: newEmail.trim() || `${createdLoginId.toLowerCase()}@fictraining.in`,
+            phone: newPhone.trim() || '+91 90000 00000',
+            bankId: bank.id,
+            bankName: bank.name,
+            currentStage: 'BANK_PREP',
+            readinessStatus: 'IN_PROGRESS',
+          },
+          ...prev,
+        ]);
         setGeneratedCreds(
-          `Saved to DB: ${newName.trim()} (${bank.name}) — Login ID: ${createdLoginId} | Password: ${tempPassword}`
+          `Saved to Live DB: ${newName.trim()} (${bank.name}) — Login ID: ${createdLoginId} | Password: ${tempPassword}`
         );
+        void loadLiveBanksAndModules(adminUser.token);
       } catch (err) {
         setGeneratedCreds(
           `Error onboarding candidate: ${err instanceof Error ? err.message : 'Network error'}`
         );
         return;
+      } finally {
+        setIsOnboarding(false);
       }
     } else {
       const created: CandidateRecord = {
@@ -1166,8 +1191,15 @@ export default function App() {
                   />
                 </div>
                 <div style={{ marginTop: 14 }}>
-                  <button type="submit" className="btn btn-primary">
-                    <Plus size={16} /> Create Login ID &amp; Onboard
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={isOnboarding}
+                  >
+                    <Plus size={16} />{' '}
+                    {isOnboarding
+                      ? 'Saving to Live DB...'
+                      : 'Create Login ID & Onboard'}
                   </button>
                 </div>
               </form>

@@ -79,7 +79,7 @@ class FicApiClient {
             'password': password.trim(),
           }),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     final data = _decodeResponse(res) as Map<String, dynamic>;
     _accessToken = data['accessToken'] as String?;
     return data;
@@ -91,7 +91,7 @@ class FicApiClient {
           Uri.parse('$baseUrl/candidate/dashboard'),
           headers: _headers(),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
@@ -101,7 +101,7 @@ class FicApiClient {
           Uri.parse('$baseUrl/candidate/bank-prep/complete'),
           headers: _headers(),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
@@ -111,7 +111,7 @@ class FicApiClient {
           Uri.parse('$baseUrl/candidate/modules?category=$category'),
           headers: _headers(),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as List<dynamic>;
   }
 
@@ -142,7 +142,7 @@ class FicApiClient {
             'totalQuestions': totalQuestions,
           }),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
@@ -153,7 +153,7 @@ class FicApiClient {
           headers: _headers(),
           body: jsonEncode({'script': script}),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
@@ -278,7 +278,7 @@ class FicApiClient {
             'evaluationMode': evaluationMode,
           }),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
@@ -295,7 +295,7 @@ class FicApiClient {
             'fileName': fileName,
           }),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
@@ -306,7 +306,7 @@ class FicApiClient {
           headers: _headers(),
           body: jsonEncode({'videoS3Key': videoS3Key}),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
@@ -325,7 +325,7 @@ class FicApiClient {
             'claimedScore': claimedScore,
           }),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 }
