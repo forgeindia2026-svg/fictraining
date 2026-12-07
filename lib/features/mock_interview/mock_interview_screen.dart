@@ -29,7 +29,6 @@ class MockInterviewScreen extends StatefulWidget {
 
 class _MockInterviewScreenState extends State<MockInterviewScreen> {
   static const int _defaultMaxTurns = 4;
-  static const int _answerLimitSeconds = 60;
   int _maxTurns = _defaultMaxTurns;
 
   final FlutterTts _tts = FlutterTts();
@@ -53,10 +52,10 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   final Map<String, String> _qaTranscript = {};
 
   Timer? _callClockTimer;
-  Timer? _answerCountdownTimer;
+  Timer? _answerElapsedTimer;
   Timer? _liveHeartbeatTimer;
   int _callSecondsElapsed = 0;
-  int _answerSecondsLeft = _answerLimitSeconds;
+  int _answerSecondsElapsed = 0;
 
   @override
   void initState() {
@@ -212,7 +211,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   }
 
   Future<void> _runNextAiTurn() async {
-    _answerCountdownTimer?.cancel();
+    _answerElapsedTimer?.cancel();
 
     final nextTurn = _currentTurn + 1;
     setState(() {
@@ -276,30 +275,25 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     if (!mounted) return;
     setState(() {
       _phase = _CallPhase.candidateListening;
-      _answerSecondsLeft = _answerLimitSeconds;
+      _answerSecondsElapsed = 0;
     });
     unawaited(_pushLiveMonitorStatus());
 
-    _answerCountdownTimer?.cancel();
-    _answerCountdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+    _answerElapsedTimer?.cancel();
+    _answerElapsedTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) {
         t.cancel();
         return;
       }
-      if (_answerSecondsLeft <= 1) {
-        t.cancel();
-        _submitCurrentAnswer(autoTriggered: true);
-      } else {
-        setState(() => _answerSecondsLeft--);
-      }
+      setState(() => _answerSecondsElapsed++);
     });
   }
 
-  Future<void> _submitCurrentAnswer({bool autoTriggered = false}) async {
-    _answerCountdownTimer?.cancel();
+  Future<void> _submitCurrentAnswer() async {
+    _answerElapsedTimer?.cancel();
     if (!mounted) return;
 
-    final answeredSec = (_answerLimitSeconds - _answerSecondsLeft).clamp(1, _answerLimitSeconds);
+    final answeredSec = _answerSecondsElapsed < 1 ? 1 : _answerSecondsElapsed;
     final recordedNote =
         'Candidate answered Q$_currentTurn on live recorded camera video + audio (${answeredSec}s).';
 
@@ -315,7 +309,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
 
   Future<void> _concludeAndEvaluate() async {
     _callClockTimer?.cancel();
-    _answerCountdownTimer?.cancel();
+    _answerElapsedTimer?.cancel();
     _liveHeartbeatTimer?.cancel();
 
     setState(() => _phase = _CallPhase.evaluating);
@@ -382,7 +376,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
 
   Future<void> _endCallEarly() async {
     _callClockTimer?.cancel();
-    _answerCountdownTimer?.cancel();
+    _answerElapsedTimer?.cancel();
     _liveHeartbeatTimer?.cancel();
     if (widget.controller.isLiveMode) {
       unawaited(widget.controller.apiClient.clearLiveInterviewStatus());
@@ -424,7 +418,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   @override
   void dispose() {
     _callClockTimer?.cancel();
-    _answerCountdownTimer?.cancel();
+    _answerElapsedTimer?.cancel();
     _liveHeartbeatTimer?.cancel();
     _audioCompleteSub?.cancel();
     _audioPlayer.dispose();
@@ -620,7 +614,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
                                   _CallPhase.aiSpeaking =>
                                     'AI Interviewer is speaking...',
                                   _CallPhase.candidateListening =>
-                                    'Your turn — Speak naturally (${_formatClock(_answerSecondsLeft)} left)',
+                                    'Your turn — Speak naturally (${_formatClock(_answerSecondsElapsed)})',
                                   _CallPhase.evaluating =>
                                     'Generating your Ollama AI HR Scorecard...',
                                   _ => '',
@@ -1007,17 +1001,17 @@ class _PreCallLobbyCard extends StatelessWidget {
           const _RuleRow(
             icon: Icons.videocam_rounded,
             text:
-                'Camera stays ON in Picture-in-Picture mode (Chrome / Android).',
+                'Full continuous Video + Audio recording (Chrome / Android) saved for Admin review.',
           ),
           const _RuleRow(
             icon: Icons.record_voice_over_rounded,
             text:
-                'AI speaks 4 conversational turns with live follow-up questions.',
+                'AI HR Panel asks Admin-configured banking interview questions.',
           ),
           const _RuleRow(
-            icon: Icons.timer_outlined,
+            icon: Icons.all_inclusive_rounded,
             text:
-                'Auto-Mic starts after each question (60s limit, no text editing).',
+                'No time limit per question — speak freely and tap Done Answer when ready.',
           ),
           const SizedBox(height: 18),
           ElevatedButton.icon(
