@@ -160,6 +160,10 @@ export default function App() {
   const [mqCategory, setMqCategory] = useState('Self Introduction');
   const [mqText, setMqText] = useState('');
   const [mqStatus, setMqStatus] = useState<string | null>(null);
+  const [mockSubTab, setMockSubTab] = useState<'live' | 'questions'>('live');
+  const [mqBankFilter, setMqBankFilter] = useState('ALL');
+  const [mqSearch, setMqSearch] = useState('');
+  const [candSearch, setCandSearch] = useState('');
 
   // Onboarding Form State
   const [newBankId, setNewBankId] = useState(INITIAL_BANKS[0].id);
@@ -1197,73 +1201,91 @@ export default function App() {
     <div className="layout">
       <aside className="sidebar">
         <div className="brand">
-          <Building2 size={26} />
+          <div className="brand-icon">
+            <Building2 size={20} color="#60a5fa" />
+          </div>
           <div>
             <h1>FIC Admin Portal</h1>
-            <span>{adminUser.mode} MODE • {adminUser.loginId}</span>
+            <span>
+              <i className="status-dot" />
+              {adminUser.mode} • {adminUser.loginId}
+            </span>
           </div>
         </div>
 
+        <div className="nav-section">Workspace</div>
         <button
           className={`nav-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
           onClick={() => setActiveTab('dashboard')}
         >
-          <LayoutDashboard size={18} /> Overview Dashboard
+          <LayoutDashboard size={17} /> Overview Dashboard
         </button>
         <button
           className={`nav-btn ${activeTab === 'candidates' ? 'active' : ''}`}
           onClick={() => setActiveTab('candidates')}
         >
-          <Users size={18} /> Candidates &amp; Onboarding
+          <Users size={17} /> Candidates &amp; Onboarding
+          {candidates.length > 0 && (
+            <span className="nav-badge">{candidates.length}</span>
+          )}
         </button>
         <button
           className={`nav-btn ${activeTab === 'banks' ? 'active' : ''}`}
           onClick={() => setActiveTab('banks')}
         >
-          <Building2 size={18} /> Partner Banks
+          <Building2 size={17} /> Partner Banks
         </button>
+
+        <div className="nav-section">Training &amp; AI</div>
         <button
           className={`nav-btn ${activeTab === 'content' ? 'active' : ''}`}
           onClick={() => setActiveTab('content')}
         >
-          <BookOpen size={18} /> Training Videos &amp; PDFs
+          <BookOpen size={17} /> Training Videos &amp; PDFs
         </button>
         <button
           className={`nav-btn ${activeTab === 'mock_videos' ? 'active' : ''}`}
           onClick={() => setActiveTab('mock_videos')}
         >
-          <Video size={18} /> AI Mock Interviews
-          {mockRecordings.length > 0 && (
-            <span className="badge">{mockRecordings.length}</span>
+          <Video size={17} /> AI Mock Interviews
+          {liveSessions.length > 0 ? (
+            <span className="nav-badge live">LIVE {liveSessions.length}</span>
+          ) : (
+            mockRecordings.length > 0 && (
+              <span className="nav-badge">{mockRecordings.length}</span>
+            )
           )}
         </button>
+
+        <div className="nav-section">Verifications</div>
         <button
           className={`nav-btn ${activeTab === 'grooming' ? 'active' : ''}`}
           onClick={() => setActiveTab('grooming')}
         >
-          <Video size={18} /> Grooming Reviews
+          <Video size={17} /> Grooming Reviews
           {pendingGroomingCount > 0 && (
-            <span className="nav-badge">{pendingGroomingCount}</span>
+            <span className="nav-badge warn">{pendingGroomingCount}</span>
           )}
         </button>
         <button
           className={`nav-btn ${activeTab === 'nism' ? 'active' : ''}`}
           onClick={() => setActiveTab('nism')}
         >
-          <FileCheck2 size={18} /> NISM Verification
+          <FileCheck2 size={17} /> NISM Verification
           {pendingNismCount > 0 && (
-            <span className="nav-badge">{pendingNismCount}</span>
+            <span className="nav-badge warn">{pendingNismCount}</span>
           )}
         </button>
 
-        <div style={{ marginTop: 'auto' }}>
+        <div className="sidebar-footer">
           <button className="nav-btn" onClick={() => setAdminUser(null)}>
-            <LogOut size={18} /> Sign Out
+            <LogOut size={17} /> Sign Out
           </button>
         </div>
       </aside>
 
       <main className="main">
+        <div className="container">
         {activeTab === 'dashboard' && (
           <>
             <div className="topbar">
@@ -1308,9 +1330,15 @@ export default function App() {
             </div>
 
             <div className="card">
-              <h3 style={{ fontSize: 16, marginBottom: 4 }}>
-                Candidate Pipeline Summary
-              </h3>
+              <div className="card-header">
+                <div>
+                  <h3 className="card-title">Candidate Pipeline Summary</h3>
+                  <p className="card-subtitle">
+                    Real-time progress across all partner banking tracks
+                  </p>
+                </div>
+              </div>
+              <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
@@ -1349,6 +1377,7 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </>
         )}
@@ -1432,7 +1461,22 @@ export default function App() {
             </div>
 
             <div className="card">
-              <h3 style={{ fontSize: 16 }}>All Candidates</h3>
+              <div className="card-header">
+                <div>
+                  <h3 className="card-title">All Candidates ({candidates.length})</h3>
+                  <p className="card-subtitle">
+                    Search candidates by name, login ID, or bank
+                  </p>
+                </div>
+                <input
+                  className="input"
+                  style={{ maxWidth: 260 }}
+                  placeholder="Search candidates..."
+                  value={candSearch}
+                  onChange={(e) => setCandSearch(e.target.value)}
+                />
+              </div>
+              <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
@@ -1445,7 +1489,17 @@ export default function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {candidates.map((c) => (
+                  {candidates
+                    .filter((c) => {
+                      const q = candSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        c.fullName.toLowerCase().includes(q) ||
+                        c.loginId.toLowerCase().includes(q) ||
+                        c.bankName.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((c) => (
                     <tr key={c.id}>
                       <td style={{ fontWeight: 600 }}>{c.fullName}</td>
                       <td>{c.loginId}</td>
@@ -1471,6 +1525,7 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </>
         )}
@@ -1927,7 +1982,17 @@ export default function App() {
             )}
 
             <div className="card">
-              <h3 style={{ fontSize: 16 }}>Published Bank Training Content</h3>
+              <div className="card-header">
+                <div>
+                  <h3 className="card-title">
+                    Published Bank Training Content ({contentItems.length})
+                  </h3>
+                  <p className="card-subtitle">
+                    Manage uploaded video lectures, PDF guides, and lesson demo questions
+                  </p>
+                </div>
+              </div>
+              <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
@@ -2000,8 +2065,7 @@ export default function App() {
                           </a>
                           <button
                             type="button"
-                            className="btn btn-danger"
-                            style={{ padding: '6px 10px' }}
+                            className="btn-icon-danger"
                             onClick={() => handleDeleteContent(item.id)}
                           >
                             <Trash2 size={14} /> Delete
@@ -2012,6 +2076,7 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </>
         )}
@@ -2184,10 +2249,10 @@ export default function App() {
           <>
             <div className="topbar">
               <div>
-                <h2>AI Mock Interview Questions &amp; Candidate Videos</h2>
+                <h2>AI Mock Interviews</h2>
                 <p>
-                  Upload the exact questions the AI HR Panel asks each bank&apos;s
-                  candidates, and watch their recorded live interview videos.
+                  Watch live WebRTC interviews, review recorded candidate videos,
+                  and manage the AI interviewer question bank.
                 </p>
               </div>
               {adminUser.mode === 'LIVE' && adminUser.token && (
@@ -2195,488 +2260,601 @@ export default function App() {
                   className="btn btn-outline"
                   onClick={() => loadLiveBanksAndModules(adminUser.token!)}
                 >
-                  Refresh
+                  Refresh Data
                 </button>
               )}
             </div>
 
-            {/* LIVE Interview Monitor (Auto-polls every 3s) */}
-            <div
-              className="card"
-              style={{
-                marginBottom: 20,
-                background: '#0f172a',
-                color: '#f8fafc',
-                border:
-                  liveSessions.length > 0
-                    ? '2px solid #ef4444'
-                    : '1px solid #1e293b',
-              }}
-            >
-              <div
-                className="row"
-                style={{
-                  justifyContent: 'space-between',
-                  marginBottom: liveSessions.length > 0 ? 14 : 4,
-                }}
+            <div className="subtabs">
+              <button
+                type="button"
+                className={`subtab-btn ${mockSubTab === 'live' ? 'active' : ''}`}
+                onClick={() => setMockSubTab('live')}
               >
-                <div className="row" style={{ gap: 8 }}>
-                  <span
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: '50%',
-                      background: liveSessions.length > 0 ? '#ef4444' : '#22c55e',
-                      display: 'inline-block',
-                    }}
-                  />
-                  <h3 style={{ fontSize: 15.5, color: '#fff', margin: 0 }}>
-                    LIVE Interview Monitor ({liveSessions.length} Active Now)
-                  </h3>
-                </div>
-                <span style={{ fontSize: 11.5, color: '#94a3b8' }}>
-                  Auto-refreshing every 3s
+                <Video size={15} /> Live Monitor &amp; Recordings
+                <span className="subtab-count">
+                  {liveSessions.length > 0
+                    ? `${liveSessions.length} LIVE`
+                    : mockRecordings.length}
                 </span>
-              </div>
-
-              {liveSessions.length === 0 ? (
-                <p style={{ fontSize: 12.5, color: '#94a3b8', margin: 0 }}>
-                  When any candidate starts their Mock Interview on mobile/web,
-                  their live camera feed, active question, and recording status
-                  will appear here automatically.
-                </p>
-              ) : (
-                <div className="stack" style={{ gap: 12 }}>
-                  {liveSessions.map((s) => (
-                    <div
-                      key={s.loginId}
-                      style={{
-                        display: 'flex',
-                        gap: 16,
-                        alignItems: 'center',
-                        padding: 14,
-                        borderRadius: 12,
-                        background: '#1e293b',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      {s.snapshotBase64 ? (
-                        <img
-                          src={`data:image/jpeg;base64,${s.snapshotBase64}`}
-                          alt={s.candidateName}
-                          style={{
-                            width: 110,
-                            height: 136,
-                            objectFit: 'cover',
-                            borderRadius: 10,
-                            border: '2px solid #ef4444',
-                          }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: 110,
-                            height: 136,
-                            borderRadius: 10,
-                            background: '#0f172a',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: '#94a3b8',
-                            fontSize: 11,
-                          }}
-                        >
-                          LIVE CAM
-                        </div>
-                      )}
-                      <div style={{ flex: 1, minWidth: 220 }}>
-                        <div
-                          className="row"
-                          style={{ gap: 8, marginBottom: 6, flexWrap: 'wrap' }}
-                        >
-                          <span
-                            className="pill"
-                            style={{
-                              background: '#ef4444',
-                              color: '#fff',
-                              fontWeight: 700,
-                            }}
-                          >
-                            ● LIVE •{' '}
-                            {String(Math.floor(s.elapsedSeconds / 60)).padStart(
-                              2,
-                              '0'
-                            )}
-                            :{String(s.elapsedSeconds % 60).padStart(2, '0')}
-                          </span>
-                          <span className="pill pill-progress">
-                            Question {s.currentTurn} / {s.maxTurns}
-                          </span>
-                          {s.recordingVideo && (
-                            <span className="pill pill-ready">
-                              REC VIDEO + AUDIO
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontWeight: 700, fontSize: 15 }}>
-                          {s.candidateName} ({s.loginId}) • {s.bankName}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: 12.5,
-                            color: '#cbd5e1',
-                            marginTop: 6,
-                          }}
-                        >
-                          <strong>Current Question:</strong>{' '}
-                          {s.currentQuestion || 'Preparing interview...'}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: 11.5,
-                            color: '#38bdf8',
-                            marginTop: 4,
-                          }}
-                        >
-                          Live Status: {s.phase}
-                        </div>
-                        <div className="row" style={{ marginTop: 10, gap: 8 }}>
-                          {watchingLoginId === s.loginId ? (
-                            <button
-                              type="button"
-                              className="btn btn-outline"
-                              style={{
-                                background: '#fff',
-                                color: '#0f172a',
-                                padding: '6px 12px',
-                              }}
-                              onClick={stopWatchingLive}
-                            >
-                              Stop Live Watch
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn btn-danger"
-                              style={{ padding: '6px 14px' }}
-                              onClick={() => startWatchingLive(s.loginId)}
-                            >
-                              <Video size={14} /> Watch Live Video + Audio
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      {watchingLoginId === s.loginId && (
-                        <div
-                          style={{
-                            width: '100%',
-                            marginTop: 12,
-                            background: '#020617',
-                            borderRadius: 12,
-                            overflow: 'hidden',
-                            border: '2px solid #ef4444',
-                          }}
-                        >
-                          <div
-                            className="row"
-                            style={{
-                              justifyContent: 'space-between',
-                              padding: '8px 12px',
-                              background: '#1e293b',
-                              fontSize: 12,
-                            }}
-                          >
-                            <span style={{ color: '#f87171', fontWeight: 700 }}>
-                              ● {watchStatus || 'Connecting...'}
-                            </span>
-                            <span style={{ color: '#94a3b8' }}>
-                              Real-Time WebRTC Stream (Video + Voice)
-                            </span>
-                          </div>
-                          <video
-                            ref={liveVideoRef}
-                            autoPlay
-                            playsInline
-                            controls
-                            style={{
-                              width: '100%',
-                              maxHeight: 360,
-                              background: '#000',
-                              display: 'block',
-                            }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+              </button>
+              <button
+                type="button"
+                className={`subtab-btn ${mockSubTab === 'questions' ? 'active' : ''}`}
+                onClick={() => setMockSubTab('questions')}
+              >
+                <BookOpen size={15} /> AI Question Bank
+                <span className="subtab-count">{mockQuestions.length}</span>
+              </button>
             </div>
 
-            {/* Admin AI Interview Question Bank */}
-            <div className="card" style={{ marginBottom: 20 }}>
-              <h3 style={{ fontSize: 16, marginBottom: 4 }}>
-                Upload AI Mock Interview Questions (Asked by AI Voice Panel)
-              </h3>
-              <p style={{ fontSize: 12.5, color: '#475569', marginBottom: 14 }}>
-                Add questions for a Partner Bank below. During the Live AI Mock
-                Interview, Priya AI will ask ONLY these Admin questions in order
-                and evaluate the candidate&apos;s spoken answers.
-              </p>
-              <form onSubmit={handleAddMockQuestion}>
-                <div className="form-grid" style={{ marginBottom: 10 }}>
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        marginBottom: 4,
-                      }}
-                    >
-                      1. Partner Bank
-                    </label>
-                    <select
-                      className="select"
-                      value={mqBankId}
-                      onChange={(e) => setMqBankId(e.target.value)}
-                    >
-                      {banks.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        marginBottom: 4,
-                      }}
-                    >
-                      2. Question Category
-                    </label>
-                    <select
-                      className="select"
-                      value={mqCategory}
-                      onChange={(e) => setMqCategory(e.target.value)}
-                    >
-                      <option value="Self Introduction">Self Introduction</option>
-                      <option value="Banking Domain">Banking Domain</option>
-                      <option value="Sales & Customer Handling">
-                        Sales &amp; Customer Handling
-                      </option>
-                      <option value="Compliance & KYC">Compliance &amp; KYC</option>
-                      <option value="HR & Behavioral">HR &amp; Behavioral</option>
-                    </select>
-                  </div>
-                </div>
-                <input
-                  className="input"
-                  style={{ width: '100%', marginBottom: 10 }}
-                  placeholder="Enter exact interview question (e.g. Why do you want to join HDFC Bank as a Relationship Officer?)"
-                  value={mqText}
-                  onChange={(e) => setMqText(e.target.value)}
-                  required
-                />
-                {mqStatus && (
+            {mockSubTab === 'live' && (
+              <>
+                {/* LIVE Interview Monitor (Auto-polls every 3s) */}
+                <div
+                  className="card"
+                  style={{
+                    marginBottom: 22,
+                    background: 'linear-gradient(135deg, #091e3a 0%, #0f172a 100%)',
+                    color: '#f8fafc',
+                    border:
+                      liveSessions.length > 0
+                        ? '2px solid #ef4444'
+                        : '1px solid #1e293b',
+                  }}
+                >
                   <div
+                    className="row"
                     style={{
-                      marginBottom: 10,
-                      padding: '8px 12px',
-                      borderRadius: 8,
-                      background: '#ccfbf1',
-                      color: '#0f766e',
-                      fontSize: 12.5,
-                      fontWeight: 600,
+                      justifyContent: 'space-between',
+                      marginBottom: liveSessions.length > 0 ? 14 : 6,
                     }}
                   >
-                    {mqStatus}
-                  </div>
-                )}
-                <button type="submit" className="btn btn-primary">
-                  <Plus size={16} /> Add Question to AI Interviewer
-                </button>
-              </form>
-
-              {mockQuestions.length > 0 && (
-                <table className="table" style={{ marginTop: 16 }}>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Bank</th>
-                      <th>Category</th>
-                      <th>Question Asked by AI</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {mockQuestions.map((q, idx) => (
-                      <tr key={q.id}>
-                        <td>Q{idx + 1}</td>
-                        <td>{q.bankName}</td>
-                        <td>
-                          <span className="pill pill-progress">
-                            {q.category}
-                          </span>
-                        </td>
-                        <td style={{ fontWeight: 500 }}>{q.questionText}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-danger"
-                            style={{ padding: '5px 10px' }}
-                            onClick={() => handleDeleteMockQuestion(q.id)}
-                          >
-                            <Trash2 size={14} /> Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            <h3 style={{ fontSize: 16, marginBottom: 12 }}>
-              Candidate Recorded Interview Videos ({mockRecordings.length})
-            </h3>
-
-            {mockRecordings.length === 0 ? (
-              <div className="card" style={{ textAlign: 'center', padding: 36 }}>
-                <Video
-                  size={36}
-                  color="#64748b"
-                  style={{ marginBottom: 10 }}
-                />
-                <h3 style={{ fontSize: 16, marginBottom: 6 }}>
-                  No Mock Interview Recordings Yet
-                </h3>
-                <p style={{ fontSize: 13, color: '#64748b' }}>
-                  When a candidate completes their Live AI Mock Interview in the
-                  Candidate App, their recorded video &amp; AI scorecard will
-                  automatically appear here.
-                </p>
-              </div>
-            ) : (
-              <div className="stack">
-                {mockRecordings.map((item) => (
-                  <div className="card stack" key={item.id}>
-                    <div
-                      className="row"
-                      style={{
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: 10,
-                      }}
-                    >
-                      <div>
-                        <strong>{item.candidateName}</strong> ({item.loginId}) •{' '}
-                        {item.bankName}
-                        <div style={{ fontSize: 12.5, color: '#475569' }}>
-                          {item.completedAt
-                            ? new Date(item.completedAt).toLocaleString()
-                            : ''}{' '}
-                          • Engine: {item.evaluationMode}
-                        </div>
-                      </div>
-                      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                        <span
-                          className={`pill ${
-                            item.passed ? 'pill-ready' : 'pill-rejected'
-                          }`}
-                        >
-                          Overall {item.overallScore.toFixed(1)}% •{' '}
-                          {item.passed ? 'PASSED' : 'RETRY'}
-                        </span>
-                        <span className="pill pill-progress">
-                          Comm {item.communicationScore.toFixed(0)}%
-                        </span>
-                        <span className="pill pill-progress">
-                          Domain {item.domainScore.toFixed(0)}%
-                        </span>
-                        <span className="pill pill-progress">
-                          Conf {item.confidenceScore.toFixed(0)}%
-                        </span>
-                      </div>
-                    </div>
-
-                    {item.recordingUrl ? (
-                      <div
+                    <div className="row" style={{ gap: 10 }}>
+                      <span
                         style={{
-                          background: '#0f172a',
-                          borderRadius: 12,
-                          overflow: 'hidden',
-                          maxWidth: 640,
+                          width: 10,
+                          height: 10,
+                          borderRadius: '50%',
+                          background: liveSessions.length > 0 ? '#ef4444' : '#22c55e',
+                          display: 'inline-block',
+                          boxShadow:
+                            liveSessions.length > 0
+                              ? '0 0 0 4px rgba(239,68,68,0.25)'
+                              : '0 0 0 4px rgba(34,197,94,0.2)',
                         }}
-                      >
-                        <video
-                          controls
-                          preload="metadata"
-                          src={item.recordingUrl}
+                      />
+                      <h3 style={{ fontSize: 15.5, color: '#fff', margin: 0 }}>
+                        LIVE Interview Monitor ({liveSessions.length} Active Now)
+                      </h3>
+                    </div>
+                    <span style={{ fontSize: 11.5, color: '#94a3b8' }}>
+                      WebRTC Real-Time Stream • Auto-polling 3s
+                    </span>
+                  </div>
+
+                  {liveSessions.length === 0 ? (
+                    <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>
+                      When any candidate joins their Mock Interview on mobile/web,
+                      you can watch their live camera video &amp; hear voice audio
+                      right here in real time.
+                    </p>
+                  ) : (
+                    <div className="stack" style={{ gap: 12 }}>
+                      {liveSessions.map((s) => (
+                        <div
+                          key={s.loginId}
                           style={{
-                            width: '100%',
-                            maxHeight: 360,
-                            display: 'block',
+                            display: 'flex',
+                            gap: 16,
+                            alignItems: 'center',
+                            padding: 16,
+                            borderRadius: 12,
+                            background: 'rgba(30, 41, 59, 0.85)',
+                            border: '1px solid rgba(255,255,255,0.08)',
+                            flexWrap: 'wrap',
                           }}
-                        />
+                        >
+                          {s.snapshotBase64 ? (
+                            <img
+                              src={`data:image/jpeg;base64,${s.snapshotBase64}`}
+                              alt={s.candidateName}
+                              style={{
+                                width: 104,
+                                height: 128,
+                                objectFit: 'cover',
+                                borderRadius: 10,
+                                border: '2px solid #ef4444',
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: 104,
+                                height: 128,
+                                borderRadius: 10,
+                                background: '#0f172a',
+                                border: '1px solid #334155',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#94a3b8',
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}
+                            >
+                              LIVE CAM
+                            </div>
+                          )}
+                          <div style={{ flex: 1, minWidth: 240 }}>
+                            <div
+                              className="row"
+                              style={{ gap: 8, marginBottom: 8, flexWrap: 'wrap' }}
+                            >
+                              <span
+                                className="pill"
+                                style={{
+                                  background: '#ef4444',
+                                  color: '#fff',
+                                  fontWeight: 700,
+                                }}
+                              >
+                                ● LIVE •{' '}
+                                {String(Math.floor(s.elapsedSeconds / 60)).padStart(
+                                  2,
+                                  '0'
+                                )}
+                                :{String(s.elapsedSeconds % 60).padStart(2, '0')}
+                              </span>
+                              <span className="pill pill-progress">
+                                Question {s.currentTurn} / {s.maxTurns}
+                              </span>
+                              {s.recordingVideo && (
+                                <span className="pill pill-ready">
+                                  REC VIDEO + AUDIO
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontWeight: 700, fontSize: 15.5 }}>
+                              {s.candidateName} ({s.loginId}) • {s.bankName}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 13,
+                                color: '#cbd5e1',
+                                marginTop: 6,
+                              }}
+                            >
+                              <strong>Current Question:</strong>{' '}
+                              {s.currentQuestion || 'Preparing interview...'}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 12,
+                                color: '#38bdf8',
+                                marginTop: 4,
+                              }}
+                            >
+                              Live Status: {s.phase}
+                            </div>
+                            <div className="row" style={{ marginTop: 12, gap: 8 }}>
+                              {watchingLoginId === s.loginId ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline"
+                                  style={{
+                                    background: '#fff',
+                                    color: '#0f172a',
+                                  }}
+                                  onClick={stopWatchingLive}
+                                >
+                                  Stop Live Watch
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn"
+                                  style={{ background: '#ef4444', color: '#fff' }}
+                                  onClick={() => startWatchingLive(s.loginId)}
+                                >
+                                  <Video size={14} /> Watch Live Video + Audio
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          {watchingLoginId === s.loginId && (
+                            <div
+                              style={{
+                                width: '100%',
+                                marginTop: 12,
+                                background: '#020617',
+                                borderRadius: 12,
+                                overflow: 'hidden',
+                                border: '2px solid #ef4444',
+                              }}
+                            >
+                              <div
+                                className="row"
+                                style={{
+                                  justifyContent: 'space-between',
+                                  padding: '8px 14px',
+                                  background: '#1e293b',
+                                  fontSize: 12,
+                                }}
+                              >
+                                <span style={{ color: '#f87171', fontWeight: 700 }}>
+                                  ● {watchStatus || 'Connecting...'}
+                                </span>
+                                <span style={{ color: '#94a3b8' }}>
+                                  Real-Time WebRTC Stream (Video + Voice)
+                                </span>
+                              </div>
+                              <video
+                                ref={liveVideoRef}
+                                autoPlay
+                                playsInline
+                                controls
+                                style={{
+                                  width: '100%',
+                                  maxHeight: 360,
+                                  background: '#000',
+                                  display: 'block',
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="card-header" style={{ marginBottom: 12 }}>
+                  <div>
+                    <h3 className="card-title">
+                      Candidate Recorded Interview Videos ({mockRecordings.length})
+                    </h3>
+                    <p className="card-subtitle">
+                      Full recorded MP4 video &amp; AI rubric evaluations saved after each interview
+                    </p>
+                  </div>
+                </div>
+
+                {mockRecordings.length === 0 ? (
+                  <div className="card" style={{ textAlign: 'center', padding: 40 }}>
+                    <Video
+                      size={36}
+                      color="#64748b"
+                      style={{ marginBottom: 10 }}
+                    />
+                    <h3 style={{ fontSize: 16, marginBottom: 6 }}>
+                      No Mock Interview Recordings Yet
+                    </h3>
+                    <p style={{ fontSize: 13, color: '#64748b' }}>
+                      When a candidate completes their Live AI Mock Interview in the
+                      Candidate App, their recorded video &amp; AI scorecard will
+                      automatically appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="video-grid">
+                    {mockRecordings.map((item) => (
+                      <div className="card stack" key={item.id}>
                         <div
                           className="row"
                           style={{
-                            padding: '8px 12px',
                             justifyContent: 'space-between',
-                            background: '#1e293b',
+                            alignItems: 'flex-start',
+                            gap: 10,
                           }}
                         >
-                          <span style={{ fontSize: 12, color: '#cbd5e1' }}>
-                            Recorded Live Camera Interview
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 15 }}>
+                              {item.candidateName}{' '}
+                              <span style={{ color: '#64748b', fontWeight: 500 }}>
+                                ({item.loginId})
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                              {item.bankName} •{' '}
+                              {item.completedAt
+                                ? new Date(item.completedAt).toLocaleString()
+                                : ''}{' '}
+                              • {item.evaluationMode}
+                            </div>
+                          </div>
+                          <span
+                            className={`pill ${
+                              item.passed ? 'pill-ready' : 'pill-rejected'
+                            }`}
+                          >
+                            {item.overallScore.toFixed(1)}% •{' '}
+                            {item.passed ? 'PASSED' : 'RETRY'}
                           </span>
-                          <a
-                            href={item.recordingUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn btn-outline"
+                        </div>
+
+                        <div className="row" style={{ gap: 6 }}>
+                          <span className="pill pill-progress">
+                            Comm {item.communicationScore.toFixed(0)}%
+                          </span>
+                          <span className="pill pill-progress">
+                            Domain {item.domainScore.toFixed(0)}%
+                          </span>
+                          <span className="pill pill-progress">
+                            Conf {item.confidenceScore.toFixed(0)}%
+                          </span>
+                        </div>
+
+                        {item.recordingUrl ? (
+                          <div
                             style={{
-                              padding: '4px 10px',
-                              fontSize: 12,
-                              background: '#fff',
-                              textDecoration: 'none',
+                              background: '#0f172a',
+                              borderRadius: 10,
+                              overflow: 'hidden',
+                              border: '1px solid #1e293b',
                             }}
                           >
-                            <ExternalLink size={13} /> Open / Download Video
-                          </a>
-                        </div>
+                            <video
+                              controls
+                              preload="metadata"
+                              src={item.recordingUrl}
+                              style={{
+                                width: '100%',
+                                maxHeight: 280,
+                                display: 'block',
+                                background: '#000',
+                              }}
+                            />
+                            <div
+                              className="row"
+                              style={{
+                                padding: '8px 12px',
+                                justifyContent: 'space-between',
+                                background: '#1e293b',
+                              }}
+                            >
+                              <span style={{ fontSize: 12, color: '#cbd5e1' }}>
+                                Recorded Camera + Audio
+                              </span>
+                              <a
+                                href={item.recordingUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="btn btn-outline"
+                                style={{
+                                  padding: '4px 10px',
+                                  fontSize: 12,
+                                  textDecoration: 'none',
+                                }}
+                              >
+                                <ExternalLink size={13} /> Open / Download
+                              </a>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              padding: '10px 14px',
+                              borderRadius: 10,
+                              background: '#f8fafc',
+                              border: '1px solid #e2e8f0',
+                              fontSize: 12.5,
+                              color: '#64748b',
+                            }}
+                          >
+                            No video file was attached to this attempt.
+                          </div>
+                        )}
+
+                        {item.feedback && (
+                          <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>
+                            <strong>AI Feedback:</strong> {item.feedback}
+                          </div>
+                        )}
                       </div>
-                    ) : (
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+
+            {mockSubTab === 'questions' && (
+              <>
+                <div className="card" style={{ marginBottom: 20 }}>
+                  <div className="card-header">
+                    <div>
+                      <h3 className="card-title">
+                        Add Question to AI Interviewer
+                      </h3>
+                      <p className="card-subtitle">
+                        Priya AI speaks only these Admin questions in sequence for the selected Partner Bank.
+                      </p>
+                    </div>
+                  </div>
+                  <form onSubmit={handleAddMockQuestion}>
+                    <div className="form-grid" style={{ marginBottom: 12 }}>
+                      <div>
+                        <label
+                          style={{
+                            display: 'block',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            marginBottom: 4,
+                            color: '#475569',
+                          }}
+                        >
+                          Partner Bank
+                        </label>
+                        <select
+                          className="select"
+                          value={mqBankId}
+                          onChange={(e) => setMqBankId(e.target.value)}
+                        >
+                          {banks.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          style={{
+                            display: 'block',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            marginBottom: 4,
+                            color: '#475569',
+                          }}
+                        >
+                          Question Category
+                        </label>
+                        <select
+                          className="select"
+                          value={mqCategory}
+                          onChange={(e) => setMqCategory(e.target.value)}
+                        >
+                          <option value="Self Introduction">Self Introduction</option>
+                          <option value="Banking Domain">Banking Domain</option>
+                          <option value="Sales & Customer Handling">
+                            Sales &amp; Customer Handling
+                          </option>
+                          <option value="Compliance & KYC">Compliance &amp; KYC</option>
+                          <option value="HR & Behavioral">HR &amp; Behavioral</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="row" style={{ gap: 10 }}>
+                      <input
+                        className="input"
+                        style={{ flex: 1, minWidth: 260 }}
+                        placeholder="Enter exact interview question (e.g. Why do you want to join HDFC Bank as a Relationship Officer?)"
+                        value={mqText}
+                        onChange={(e) => setMqText(e.target.value)}
+                        required
+                      />
+                      <button type="submit" className="btn btn-primary">
+                        <Plus size={16} /> Add Question
+                      </button>
+                    </div>
+                    {mqStatus && (
                       <div
                         style={{
-                          padding: '10px 14px',
-                          borderRadius: 10,
-                          background: '#f8fafc',
-                          border: '1px solid #e2e8f0',
+                          marginTop: 12,
+                          padding: '9px 12px',
+                          borderRadius: 8,
+                          background: '#d1fae5',
+                          color: '#065f46',
                           fontSize: 12.5,
-                          color: '#64748b',
+                          fontWeight: 600,
                         }}
                       >
-                        No video file was attached to this older attempt (new
-                        interviews automatically record and upload video).
+                        {mqStatus}
                       </div>
                     )}
+                  </form>
+                </div>
 
-                    {item.feedback && (
-                      <div style={{ fontSize: 13, color: '#334155' }}>
-                        <strong>AI Feedback:</strong> {item.feedback}
-                      </div>
-                    )}
+                <div className="card">
+                  <div className="card-header">
+                    <div>
+                      <h3 className="card-title">
+                        Configured Interview Questions ({mockQuestions.length})
+                      </h3>
+                      <p className="card-subtitle">
+                        Filter by partner bank or search question text
+                      </p>
+                    </div>
+                    <div className="row" style={{ gap: 8 }}>
+                      <select
+                        className="select"
+                        style={{ width: 170 }}
+                        value={mqBankFilter}
+                        onChange={(e) => setMqBankFilter(e.target.value)}
+                      >
+                        <option value="ALL">All Banks</option>
+                        {banks.map((b) => (
+                          <option key={b.id} value={b.name}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        className="input"
+                        style={{ width: 220 }}
+                        placeholder="Search questions..."
+                        value={mqSearch}
+                        onChange={(e) => setMqSearch(e.target.value)}
+                      />
+                    </div>
                   </div>
-                ))}
-              </div>
+
+                  {mockQuestions.length === 0 ? (
+                    <p style={{ fontSize: 13, color: '#64748b', padding: '16px 0' }}>
+                      No custom questions uploaded yet. Add your first question above.
+                    </p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: 64 }}>Order</th>
+                            <th style={{ width: 140 }}>Bank</th>
+                            <th style={{ width: 190 }}>Category</th>
+                            <th>Question Asked by AI</th>
+                            <th style={{ width: 96, textAlign: 'right' }}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {mockQuestions
+                            .filter((q) => {
+                              if (mqBankFilter !== 'ALL' && q.bankName !== mqBankFilter) {
+                                return false;
+                              }
+                              const s = mqSearch.trim().toLowerCase();
+                              if (!s) return true;
+                              return (
+                                q.questionText.toLowerCase().includes(s) ||
+                                q.category.toLowerCase().includes(s)
+                              );
+                            })
+                            .map((q, idx) => (
+                              <tr key={q.id}>
+                                <td>
+                                  <span className="q-num">Q{idx + 1}</span>
+                                </td>
+                                <td style={{ color: '#475569', fontWeight: 500 }}>
+                                  {q.bankName}
+                                </td>
+                                <td>
+                                  <span className="pill pill-progress">
+                                    {q.category}
+                                  </span>
+                                </td>
+                                <td style={{ fontWeight: 500, color: '#0f172a' }}>
+                                  {q.questionText}
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <button
+                                    type="button"
+                                    className="btn-icon-danger"
+                                    onClick={() => handleDeleteMockQuestion(q.id)}
+                                  >
+                                    <Trash2 size={14} /> Delete
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </>
             )}
           </>
         )}
+        </div>
       </main>
     </div>
   );
