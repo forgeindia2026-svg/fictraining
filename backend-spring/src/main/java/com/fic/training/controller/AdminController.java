@@ -5,6 +5,7 @@ import com.fic.training.model.Enums.ReviewStatus;
 import com.fic.training.repository.*;
 import com.fic.training.service.CandidateWorkflowService;
 import com.fic.training.service.CloudinaryStorageService;
+import com.fic.training.service.LiveInterviewMonitorService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -30,6 +31,7 @@ public class AdminController {
     private final MockInterviewQuestionRepository mockQuestionRepo;
     private final CandidateWorkflowService workflowService;
     private final CloudinaryStorageService cloudinaryStorageService;
+    private final LiveInterviewMonitorService liveMonitorService;
 
     public AdminController(
             BankRepository bankRepo,
@@ -40,7 +42,8 @@ public class AdminController {
             MockInterviewRepository mockInterviewRepo,
             MockInterviewQuestionRepository mockQuestionRepo,
             CandidateWorkflowService workflowService,
-            CloudinaryStorageService cloudinaryStorageService) {
+            CloudinaryStorageService cloudinaryStorageService,
+            LiveInterviewMonitorService liveMonitorService) {
         this.bankRepo = bankRepo;
         this.moduleRepo = moduleRepo;
         this.candidateRepo = candidateRepo;
@@ -50,6 +53,7 @@ public class AdminController {
         this.mockQuestionRepo = mockQuestionRepo;
         this.workflowService = workflowService;
         this.cloudinaryStorageService = cloudinaryStorageService;
+        this.liveMonitorService = liveMonitorService;
     }
 
     public record CreateBankRequest(
@@ -129,6 +133,11 @@ public class AdminController {
     @GetMapping("/mock-interviews")
     public List<MockInterview> listMockInterviews() {
         return mockInterviewRepo.findAllByOrderByCompletedAtDesc();
+    }
+
+    @GetMapping("/mock-interviews/live")
+    public List<LiveInterviewMonitorService.LiveSession> listLiveMockInterviews() {
+        return liveMonitorService.listActiveSessions();
     }
 
     @GetMapping("/mock-questions")

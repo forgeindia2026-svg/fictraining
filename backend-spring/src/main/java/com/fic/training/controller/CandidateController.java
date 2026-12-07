@@ -4,6 +4,7 @@ import com.fic.training.entity.*;
 import com.fic.training.repository.*;
 import com.fic.training.service.CandidateWorkflowService;
 import com.fic.training.service.CloudinaryStorageService;
+import com.fic.training.service.LiveInterviewMonitorService;
 import com.fic.training.service.S3MediaService;
 import org.springframework.web.multipart.MultipartFile;
 import com.fic.training.service.ai.MockInterviewAiService;
@@ -31,6 +32,7 @@ public class CandidateController {
     private final CandidateWorkflowService workflowService;
     private final S3MediaService s3MediaService;
     private final CloudinaryStorageService cloudinaryStorageService;
+    private final LiveInterviewMonitorService liveMonitorService;
     private final MockInterviewAiService mockInterviewAiService;
     private final NeuralTtsService neuralTtsService;
     private final TrainingModuleRepository moduleRepo;
@@ -44,6 +46,7 @@ public class CandidateController {
             CandidateWorkflowService workflowService,
             S3MediaService s3MediaService,
             CloudinaryStorageService cloudinaryStorageService,
+            LiveInterviewMonitorService liveMonitorService,
             MockInterviewAiService mockInterviewAiService,
             NeuralTtsService neuralTtsService,
             TrainingModuleRepository moduleRepo,
@@ -55,6 +58,7 @@ public class CandidateController {
         this.workflowService = workflowService;
         this.s3MediaService = s3MediaService;
         this.cloudinaryStorageService = cloudinaryStorageService;
+        this.liveMonitorService = liveMonitorService;
         this.mockInterviewAiService = mockInterviewAiService;
         this.neuralTtsService = neuralTtsService;
         this.moduleRepo = moduleRepo;
@@ -76,6 +80,14 @@ public class CandidateController {
     public record AiEvaluateInterviewRequest(
             Map<String, String> questionAnswers,
             String recordingUrl) {}
+    public record LiveStatusRequest(
+            int currentTurn,
+            int maxTurns,
+            String currentQuestion,
+            String phase,
+            int elapsedSeconds,
+            boolean recordingVideo,
+            String snapshotBase64) {}
     public record NextTurnRequest(
             List<Map<String, String>> history,
             int turnNumber,
@@ -179,6 +191,31 @@ public class CandidateController {
         }
     }
 
+    @PostMapping("/mock-interviews/live-status")
+    public Map<String, String> updateLiveInterviewStatus(
+            Authentication auth,
+            @RequestBody LiveStatusRequest req) {
+        CandidateProfile c = workflowService.getByLoginId(auth.getName());
+        liveMonitorService.updateSession(
+                auth.getName(),
+                c.getUser().getFullName(),
+                c.getBank().getName(),
+                req.currentTurn(),
+                req.maxTurns(),
+                req.currentQuestion(),
+                req.phase(),
+                req.elapsedSeconds(),
+                req.recordingVideo(),
+                req.snapshotBase64());
+        return Map.of("status", "ok");
+    }
+
+    @DeleteMapping("/mock-interviews/live-status")
+    public Map<String, String> clearLiveInterviewStatus(Authentication auth) {
+        liveMonitorService.removeSession(auth.getName());
+        return Map.of("status", "cleared");
+    }
+
     @PostMapping("/mock-interviews/evaluate")
     public MockInterview evaluateMockInterviewWithAi(
             Authentication auth,
@@ -186,6 +223,7 @@ public class CandidateController {
         if (req.questionAnswers() == null || req.questionAnswers().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "questionAnswers must not be empty");
         }
+        liveMonitorService.removeSession(auth.getName());
         return mockInterviewAiService.evaluateAndRecord(
                 auth.getName(), req.questionAnswers(), req.recordingUrl());
     }

@@ -259,6 +259,46 @@ class FicApiClient {
     );
   }
 
+  Future<void> sendLiveInterviewStatus({
+    required int currentTurn,
+    required int maxTurns,
+    required String currentQuestion,
+    required String phase,
+    required int elapsedSeconds,
+    required bool recordingVideo,
+    String? snapshotBase64,
+  }) async {
+    try {
+      await _client
+          .post(
+            Uri.parse('$baseUrl/candidate/mock-interviews/live-status'),
+            headers: _headers(),
+            body: jsonEncode({
+              'currentTurn': currentTurn,
+              'maxTurns': maxTurns,
+              'currentQuestion': currentQuestion,
+              'phase': phase,
+              'elapsedSeconds': elapsedSeconds,
+              'recordingVideo': recordingVideo,
+              if (snapshotBase64 != null && snapshotBase64.isNotEmpty)
+                'snapshotBase64': snapshotBase64,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
+
+  Future<void> clearLiveInterviewStatus() async {
+    try {
+      await _client
+          .delete(
+            Uri.parse('$baseUrl/candidate/mock-interviews/live-status'),
+            headers: _headers(),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>> submitMockInterview({
     required double communicationScore,
     required double domainScore,

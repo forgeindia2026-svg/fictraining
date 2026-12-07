@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -62,6 +62,20 @@ interface MockQuestionItem {
   category: string;
   questionText: string;
   sequenceOrder: number;
+}
+
+interface LiveInterviewSession {
+  loginId: string;
+  candidateName: string;
+  bankName: string;
+  currentTurn: number;
+  maxTurns: number;
+  currentQuestion: string;
+  phase: string;
+  elapsedSeconds: number;
+  recordingVideo: boolean;
+  snapshotBase64?: string;
+  updatedAt: string;
 }
 
 interface TrainingContentItem {
@@ -134,6 +148,8 @@ export default function App() {
   const [mockRecordings, setMockRecordings] = useState<MockInterviewRecord[]>(
     []
   );
+  const [liveSessions, setLiveSessions] = useState<LiveInterviewSession[]>([]);
+  const prevLiveCountRef = useRef(0);
   const [mockQuestions, setMockQuestions] = useState<MockQuestionItem[]>([]);
   const [mqBankId, setMqBankId] = useState(INITIAL_BANKS[0].id);
   const [mqCategory, setMqCategory] = useState('Self Introduction');
@@ -206,6 +222,39 @@ export default function App() {
       candidates.filter((c) => c.readinessStatus === 'INTERVIEW_READY').length,
     [candidates]
   );
+
+  useEffect(() => {
+    if (adminUser?.mode !== 'LIVE' || !adminUser.token || activeTab !== 'mock_videos') {
+      return;
+    }
+    const token = adminUser.token;
+    let cancelled = false;
+
+    async function pollLive() {
+      try {
+        const res = await fetch(`${API_BASE_URL}/admin/mock-interviews/live`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const sessions = (await res.json()) as LiveInterviewSession[];
+        if (cancelled) return;
+        setLiveSessions(sessions);
+        if (prevLiveCountRef.current > 0 && sessions.length < prevLiveCountRef.current) {
+          void loadLiveBanksAndModules(token);
+        }
+        prevLiveCountRef.current = sessions.length;
+      } catch {
+        // Ignore transient poll errors
+      }
+    }
+
+    void pollLive();
+    const timer = window.setInterval(pollLive, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [adminUser, activeTab]);
 
   async function handleLogin(useLiveBackend: boolean) {
     setLoginError(null);
@@ -1987,6 +2036,153 @@ export default function App() {
                 >
                   Refresh
                 </button>
+              )}
+            </div>
+
+            {/* LIVE Interview Monitor (Auto-polls every 3s) */}
+            <div
+              className="card"
+              style={{
+                marginBottom: 20,
+                background: '#0f172a',
+                color: '#f8fafc',
+                border:
+                  liveSessions.length > 0
+                    ? '2px solid #ef4444'
+                    : '1px solid #1e293b',
+              }}
+            >
+              <div
+                className="row"
+                style={{
+                  justifyContent: 'space-between',
+                  marginBottom: liveSessions.length > 0 ? 14 : 4,
+                }}
+              >
+                <div className="row" style={{ gap: 8 }}>
+                  <span
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: '50%',
+                      background: liveSessions.length > 0 ? '#ef4444' : '#22c55e',
+                      display: 'inline-block',
+                    }}
+                  />
+                  <h3 style={{ fontSize: 15.5, color: '#fff', margin: 0 }}>
+                    LIVE Interview Monitor ({liveSessions.length} Active Now)
+                  </h3>
+                </div>
+                <span style={{ fontSize: 11.5, color: '#94a3b8' }}>
+                  Auto-refreshing every 3s
+                </span>
+              </div>
+
+              {liveSessions.length === 0 ? (
+                <p style={{ fontSize: 12.5, color: '#94a3b8', margin: 0 }}>
+                  When any candidate starts their Mock Interview on mobile/web,
+                  their live camera feed, active question, and recording status
+                  will appear here automatically.
+                </p>
+              ) : (
+                <div className="stack" style={{ gap: 12 }}>
+                  {liveSessions.map((s) => (
+                    <div
+                      key={s.loginId}
+                      style={{
+                        display: 'flex',
+                        gap: 16,
+                        alignItems: 'center',
+                        padding: 14,
+                        borderRadius: 12,
+                        background: '#1e293b',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      {s.snapshotBase64 ? (
+                        <img
+                          src={`data:image/jpeg;base64,${s.snapshotBase64}`}
+                          alt={s.candidateName}
+                          style={{
+                            width: 110,
+                            height: 136,
+                            objectFit: 'cover',
+                            borderRadius: 10,
+                            border: '2px solid #ef4444',
+                          }}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: 110,
+                            height: 136,
+                            borderRadius: 10,
+                            background: '#0f172a',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#94a3b8',
+                            fontSize: 11,
+                          }}
+                        >
+                          LIVE CAM
+                        </div>
+                      )}
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <div
+                          className="row"
+                          style={{ gap: 8, marginBottom: 6, flexWrap: 'wrap' }}
+                        >
+                          <span
+                            className="pill"
+                            style={{
+                              background: '#ef4444',
+                              color: '#fff',
+                              fontWeight: 700,
+                            }}
+                          >
+                            ● LIVE •{' '}
+                            {String(Math.floor(s.elapsedSeconds / 60)).padStart(
+                              2,
+                              '0'
+                            )}
+                            :{String(s.elapsedSeconds % 60).padStart(2, '0')}
+                          </span>
+                          <span className="pill pill-progress">
+                            Question {s.currentTurn} / {s.maxTurns}
+                          </span>
+                          {s.recordingVideo && (
+                            <span className="pill pill-ready">
+                              REC VIDEO + AUDIO
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: 15 }}>
+                          {s.candidateName} ({s.loginId}) • {s.bankName}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12.5,
+                            color: '#cbd5e1',
+                            marginTop: 6,
+                          }}
+                        >
+                          <strong>Current Question:</strong>{' '}
+                          {s.currentQuestion || 'Preparing interview...'}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            color: '#38bdf8',
+                            marginTop: 4,
+                          }}
+                        >
+                          Live Status: {s.phase}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 

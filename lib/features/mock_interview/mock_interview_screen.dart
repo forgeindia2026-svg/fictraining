@@ -1,9 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:speech_to_text/speech_to_text.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/training_models.dart';
 import '../../state/training_controller.dart';
@@ -33,31 +34,27 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
 
   final FlutterTts _tts = FlutterTts();
   final AudioPlayer _audioPlayer = AudioPlayer();
-  final SpeechToText _stt = SpeechToText();
   StreamSubscription<void>? _audioCompleteSub;
 
   CameraController? _cameraController;
   bool _cameraReady = false;
   bool _isRecordingVideo = false;
   String? _cameraNote;
+  String? _liveSnapshotBase64;
+  bool _snapshotSent = false;
 
-  bool _speechAvailable = false;
-  bool _isMicListening = false;
-  String? _micStatusNote;
-  double _soundLevel = 0.0;
   _CallPhase _phase = _CallPhase.lobby;
 
   int _currentTurn = 0;
   String _currentAiPrompt = '';
   String _activeEngine = 'OLLAMA';
-  String _liveSpokenTranscript = '';
-  String _accumulatedAnswer = '';
 
   final List<Map<String, String>> _history = [];
   final Map<String, String> _qaTranscript = {};
 
   Timer? _callClockTimer;
   Timer? _answerCountdownTimer;
+  Timer? _liveHeartbeatTimer;
   int _callSecondsElapsed = 0;
   int _answerSecondsLeft = _answerLimitSeconds;
 
@@ -129,6 +126,16 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
         await ctrl.dispose();
         return;
       }
+      // Capture a live preview snapshot for Admin Live Monitor before starting video recording
+      try {
+        final pic = await ctrl.takePicture();
+        final picBytes = await pic.readAsBytes();
+        if (picBytes.isNotEmpty && picBytes.length < 2500000) {
+          _liveSnapshotBase64 = base64Encode(picBytes);
+          _snapshotSent = false;
+        }
+      } catch (_) {}
+
       bool recordingStarted = false;
       try {
         await ctrl.startVideoRecording();
@@ -153,70 +160,25 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
         _cameraReady = false;
         _cameraNote = msg.contains('MissingPluginException')
             ? 'Use Chrome / Android for live cam'
-            : 'Camera permission needed';
+            : 'Tap to enable camera';
       });
     }
   }
 
-  Future<void> _initSpeech() async {
-    try {
-      final ok = await _stt.initialize(
-        onStatus: (status) {
-          if (!mounted) return;
-          final active = status == 'listening';
-          setState(() {
-            _isMicListening = active;
-            if (active) _micStatusNote = null;
-          });
-          if ((status == 'done' || status == 'notListening') &&
-              _phase == _CallPhase.candidateListening) {
-            if (_liveSpokenTranscript.isNotEmpty) {
-              _accumulatedAnswer = _liveSpokenTranscript;
-            }
-          }
-        },
-        onError: (err) {
-          if (!mounted) return;
-          setState(() {
-            _isMicListening = false;
-            _micStatusNote = _friendlySpeechError(err.errorMsg);
-          });
-        },
-      );
-      if (mounted) {
-        setState(() {
-          _speechAvailable = ok;
-          if (!ok) {
-            _micStatusNote =
-                'Browser speech recognition unavailable. Allow Microphone in Chrome & tap Mic.';
-          }
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _speechAvailable = false;
-          _micStatusNote = 'Mic init error: $e';
-        });
-      }
-    }
-  }
-
-  String _friendlySpeechError(String code) {
-    final c = code.toLowerCase();
-    if (c.contains('not-allowed') || c.contains('permission')) {
-      return 'Microphone permission blocked in Chrome. Click the lock/mic icon in address bar → Allow, then tap Mic.';
-    }
-    if (c.contains('no-speech')) {
-      return 'No speech heard yet — tap Mic and speak closer to your microphone.';
-    }
-    if (c.contains('audio-capture')) {
-      return 'No working microphone detected — check your PC mic input settings.';
-    }
-    if (c.contains('network')) {
-      return 'Chrome Speech-to-Text needs internet access. Check connection & tap Mic.';
-    }
-    return 'Mic paused ($code) — tap Mic button to speak.';
+  Future<void> _pushLiveMonitorStatus() async {
+    if (!widget.controller.isLiveMode) return;
+    if (_phase == _CallPhase.lobby || _phase == _CallPhase.completed) return;
+    final snap = !_snapshotSent ? _liveSnapshotBase64 : null;
+    if (snap != null) _snapshotSent = true;
+    await widget.controller.apiClient.sendLiveInterviewStatus(
+      currentTurn: _currentTurn,
+      maxTurns: _maxTurns,
+      currentQuestion: _currentAiPrompt,
+      phase: _phase.name.toUpperCase(),
+      elapsedSeconds: _callSecondsElapsed,
+      recordingVideo: _isRecordingVideo,
+      snapshotBase64: snap,
+    );
   }
 
   Future<void> _joinLiveInterview() async {
@@ -225,8 +187,8 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     _currentTurn = 0;
     _maxTurns = _defaultMaxTurns;
     _callSecondsElapsed = 0;
-    _liveSpokenTranscript = '';
-    _accumulatedAnswer = '';
+    _liveSnapshotBase64 = null;
+    _snapshotSent = false;
 
     setState(() => _phase = _CallPhase.aiThinking);
 
@@ -235,22 +197,27 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       if (mounted) setState(() => _callSecondsElapsed++);
     });
 
-    await Future.wait([_initCamera(), _initSpeech()]);
-
+    await _initCamera();
     if (!mounted) return;
+
+    // Stream live interview status to Admin Live Monitor every 3 seconds
+    _liveHeartbeatTimer?.cancel();
+    _liveHeartbeatTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _pushLiveMonitorStatus(),
+    );
+    unawaited(_pushLiveMonitorStatus());
+
     await _runNextAiTurn();
   }
 
   Future<void> _runNextAiTurn() async {
     _answerCountdownTimer?.cancel();
-    await _stopStt();
 
     final nextTurn = _currentTurn + 1;
     setState(() {
       _currentTurn = nextTurn;
       _phase = _CallPhase.aiThinking;
-      _liveSpokenTranscript = '';
-      _accumulatedAnswer = '';
     });
 
     final turnRes = await widget.controller.fetchNextAiTurn(
@@ -268,6 +235,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     _history.add({'role': 'ai', 'text': _currentAiPrompt});
 
     setState(() => _phase = _CallPhase.aiSpeaking);
+    unawaited(_pushLiveMonitorStatus());
     await _speakPrompt(_currentAiPrompt);
   }
 
@@ -310,6 +278,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       _phase = _CallPhase.candidateListening;
       _answerSecondsLeft = _answerLimitSeconds;
     });
+    unawaited(_pushLiveMonitorStatus());
 
     _answerCountdownTimer?.cancel();
     _answerCountdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
@@ -324,101 +293,18 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
         setState(() => _answerSecondsLeft--);
       }
     });
-
-    await _startMicCapture();
-  }
-
-  Future<void> _startMicCapture() async {
-    if (!_speechAvailable) {
-      await _initSpeech();
-    }
-    if (!_speechAvailable || !mounted) return;
-    try {
-      if (_stt.isListening) {
-        await _stt.stop();
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-      }
-      final prefix = _accumulatedAnswer.trim();
-      setState(() {
-        _isMicListening = true;
-        _micStatusNote = null;
-      });
-      await _stt.listen(
-        listenOptions: SpeechListenOptions(
-          partialResults: true,
-          listenMode: ListenMode.dictation,
-          cancelOnError: false,
-        ),
-        onSoundLevelChange: (level) {
-          if (mounted) setState(() => _soundLevel = level);
-        },
-        onResult: (result) {
-          if (!mounted || _phase != _CallPhase.candidateListening) return;
-          final spoken = result.recognizedWords.trim();
-          final merged = prefix.isEmpty ? spoken : '$prefix $spoken';
-          setState(() {
-            _liveSpokenTranscript = merged;
-            _micStatusNote = null;
-          });
-          if (result.finalResult) {
-            _accumulatedAnswer = merged;
-          }
-        },
-      );
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isMicListening = false;
-          _micStatusNote = 'Tap Mic button to start speaking ($e)';
-        });
-      }
-    }
-  }
-
-  Future<void> _stopStt() async {
-    try {
-      if (_stt.isListening) {
-        await _stt.stop();
-      }
-    } catch (_) {}
-    if (mounted) {
-      setState(() {
-        _isMicListening = false;
-        _soundLevel = 0.0;
-      });
-    }
   }
 
   Future<void> _submitCurrentAnswer({bool autoTriggered = false}) async {
     _answerCountdownTimer?.cancel();
-    await _stopStt();
-    // Give Chrome Web Speech API a brief moment to flush final recognized words
-    await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;
 
-    final finalAnswer = _liveSpokenTranscript.trim().isNotEmpty
-        ? _liveSpokenTranscript.trim()
-        : _accumulatedAnswer.trim();
+    final answeredSec = (_answerLimitSeconds - _answerSecondsLeft).clamp(1, _answerLimitSeconds);
+    final recordedNote =
+        'Candidate answered Q$_currentTurn on live recorded camera video + audio (${answeredSec}s).';
 
-    if (finalAnswer.length < 8 && !autoTriggered) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please speak your answer into the microphone before submitting.',
-          ),
-        ),
-      );
-      await _beginCandidateListening();
-      return;
-    }
-
-    final recorded = finalAnswer.isEmpty
-        ? '(No voice response captured before timer expired)'
-        : finalAnswer;
-
-    _history.add({'role': 'candidate', 'text': recorded});
-    _qaTranscript[_currentAiPrompt] = recorded;
+    _history.add({'role': 'candidate', 'text': recordedNote});
+    _qaTranscript[_currentAiPrompt] = recordedNote;
 
     if (_currentTurn < _maxTurns) {
       await _runNextAiTurn();
@@ -427,50 +313,17 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     }
   }
 
-  Future<void> _openNoMicFallbackDialog() async {
-    final textCtrl = TextEditingController();
-    final submitted = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Microphone Unavailable — Quick Reply'),
-        content: TextField(
-          controller: textCtrl,
-          maxLines: 3,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Speak or enter your response for this turn...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(textCtrl.text.trim()),
-            child: const Text('Submit Turn'),
-          ),
-        ],
-      ),
-    );
-    textCtrl.dispose();
-    if (submitted != null && submitted.length >= 8 && mounted) {
-      setState(() => _liveSpokenTranscript = submitted);
-      await _submitCurrentAnswer();
-    }
-  }
-
   Future<void> _concludeAndEvaluate() async {
     _callClockTimer?.cancel();
     _answerCountdownTimer?.cancel();
-    await _stopStt();
+    _liveHeartbeatTimer?.cancel();
 
     setState(() => _phase = _CallPhase.evaluating);
     final firstName = (widget.controller.candidate?.fullName ?? 'Candidate')
         .split(RegExp(r'\s+'))
         .first;
     final closingLine =
-        'Thank you $firstName. That concludes your mock interview. I am preparing your evaluation scorecard now.';
+        'Thank you $firstName. Your recorded interview video is being uploaded for Admin review.';
     if (widget.controller.isLiveMode) {
       try {
         final mp3 = await widget.controller.apiClient.synthesizeNeuralVoice(
@@ -489,6 +342,9 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       _qaTranscript,
       recordingUrl: recordingUrl,
     );
+    if (widget.controller.isLiveMode) {
+      unawaited(widget.controller.apiClient.clearLiveInterviewStatus());
+    }
     await _disposeCamera();
 
     if (!mounted) return;
@@ -510,8 +366,9 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       final loginTag = (widget.controller.candidate?.loginId ?? 'candidate')
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z0-9_-]'), '_');
+      final ext = kIsWeb ? 'webm' : 'mp4';
       final fileName =
-          '${loginTag}_mock_${DateTime.now().millisecondsSinceEpoch}.webm';
+          '${loginTag}_mock_${DateTime.now().millisecondsSinceEpoch}.$ext';
       return await widget.controller.apiClient.uploadCandidateMediaBytes(
         bytes: bytes,
         fileName: fileName,
@@ -526,7 +383,10 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   Future<void> _endCallEarly() async {
     _callClockTimer?.cancel();
     _answerCountdownTimer?.cancel();
-    await _stopStt();
+    _liveHeartbeatTimer?.cancel();
+    if (widget.controller.isLiveMode) {
+      unawaited(widget.controller.apiClient.clearLiveInterviewStatus());
+    }
     try {
       await _tts.stop();
       await _audioPlayer.stop();
@@ -565,10 +425,10 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   void dispose() {
     _callClockTimer?.cancel();
     _answerCountdownTimer?.cancel();
+    _liveHeartbeatTimer?.cancel();
     _audioCompleteSub?.cancel();
     _audioPlayer.dispose();
     _tts.stop();
-    _stt.stop();
     _cameraController?.dispose();
     super.dispose();
   }
@@ -802,7 +662,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
                                   ),
                                 ),
 
-                              // Candidate Live Spoken Captions (Read-only)
+                              // Candidate Live Recording Indicator (Video + Audio)
                               if (isCandidateTurn) ...[
                                 const SizedBox(height: 16),
                                 Container(
@@ -826,23 +686,21 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
                                             MainAxisAlignment.center,
                                         children: [
                                           Icon(
-                                            _isMicListening
-                                                ? Icons.graphic_eq_rounded
-                                                : Icons.mic_off_rounded,
-                                            color: _isMicListening
-                                                ? const Color(0xFF34D399)
-                                                : Colors.amberAccent,
-                                            size: 18,
+                                            _isRecordingVideo
+                                                ? Icons.fiber_manual_record_rounded
+                                                : Icons.videocam_rounded,
+                                            color: _isRecordingVideo
+                                                ? const Color(0xFFEF4444)
+                                                : const Color(0xFF34D399),
+                                            size: 16,
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
-                                            _isMicListening
-                                                ? 'MIC LISTENING${_soundLevel > 1 ? ' • VOICE DETECTED' : ''}'
-                                                : 'MIC PAUSED — TAP SPEAK BUTTON BELOW',
-                                            style: TextStyle(
-                                              color: _isMicListening
-                                                  ? const Color(0xFF34D399)
-                                                  : Colors.amberAccent,
+                                            _isRecordingVideo
+                                                ? 'RECORDING VIDEO + AUDIO • ADMIN MONITOR LIVE'
+                                                : 'YOUR TURN — SPEAK ON CAMERA',
+                                            style: const TextStyle(
+                                              color: Color(0xFF34D399),
                                               fontSize: 11,
                                               fontWeight: FontWeight.w700,
                                               letterSpacing: 0.5,
@@ -852,34 +710,14 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
                                       ),
                                       const SizedBox(height: 8),
                                       Text(
-                                        _liveSpokenTranscript.isEmpty
-                                            ? (_micStatusNote ??
-                                                  'Listening to your voice... speak clearly into your microphone.')
-                                            : _liveSpokenTranscript,
+                                        'Speak your answer clearly while looking at the camera. Tap "${_currentTurn >= _maxTurns ? 'Finish Call' : 'Done Answer'}" below when finished — your full video & voice will be saved for Admin review.',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           color: Colors.white.withValues(
-                                            alpha: 0.92,
+                                            alpha: 0.9,
                                           ),
-                                          fontSize: 13.5,
-                                          fontStyle:
-                                              _liveSpokenTranscript.isEmpty
-                                              ? FontStyle.italic
-                                              : FontStyle.normal,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      TextButton(
-                                        onPressed: _openNoMicFallbackDialog,
-                                        child: Text(
-                                          _liveSpokenTranscript.isEmpty
-                                              ? 'Mic not picking up? Tap here to reply'
-                                              : 'Edit / Add via Text',
-                                          style: TextStyle(
-                                            color: Colors.amberAccent
-                                                .withValues(alpha: 0.9),
-                                            fontSize: 12,
-                                          ),
+                                          fontSize: 13,
+                                          height: 1.4,
                                         ),
                                       ),
                                     ],
@@ -929,21 +767,6 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
                                     _speakPrompt(_currentAiPrompt);
                                   },
                           ),
-                          if (isCandidateTurn)
-                            _CallControlButton(
-                              icon: _isMicListening
-                                  ? Icons.mic_rounded
-                                  : Icons.mic_none_rounded,
-                              label: _isMicListening
-                                  ? 'Listening'
-                                  : 'Tap to Speak',
-                              color: _isMicListening
-                                  ? const Color(0xFFEF4444)
-                                  : AppColors.accentBlue,
-                              onTap: _isMicListening
-                                  ? _stopStt
-                                  : _startMicCapture,
-                            ),
                           _CallControlButton(
                             icon: Icons.check_rounded,
                             label: _currentTurn >= _maxTurns
