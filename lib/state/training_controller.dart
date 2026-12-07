@@ -1,0 +1,1117 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import '../core/api/fic_api_client.dart';
+import '../models/training_models.dart';
+
+class TrainingController extends ChangeNotifier {
+  TrainingController({FicApiClient? apiClient})
+    : apiClient = apiClient ?? FicApiClient();
+
+  static const double assessmentPassThreshold = 70.0;
+  static const double mockInterviewPassThreshold = 65.0;
+  static const double overallReadyThreshold = 70.0;
+
+  static const BankTrack _hdfcBank = BankTrack(
+    id: 'bank-hdfc',
+    name: 'HDFC Bank',
+    code: 'HDFC',
+    roleTitle: 'Retail Banking & Relationship Officer Track',
+    tagline: 'We Understand Your World — Banking Excellence Program',
+  );
+
+  final FicApiClient apiClient;
+
+  bool _isLiveMode = false;
+  bool get isLiveMode => _isLiveMode;
+
+  bool _isSyncing = false;
+  bool get isSyncing => _isSyncing;
+
+  String? _lastSyncMessage;
+  String? get lastSyncMessage => _lastSyncMessage;
+
+  CandidateProfile? _candidate;
+  CandidateProfile? get candidate => _candidate;
+  bool get isLoggedIn => _candidate != null;
+
+  // Stage 1: Day 1-2 Bank Preparation Modules
+  List<StudyModule> _bankPrepModules = _initialBankPrepModules();
+  List<StudyModule> get bankPrepModules => List.unmodifiable(_bankPrepModules);
+  bool _serverBankPrepCompleted = false;
+
+  // Stage 2: Assessment
+  final List<QuizQuestion> assessmentQuestions = const [
+    QuizQuestion(
+      id: 'q1',
+      question:
+          'What is the primary purpose of KYC (Know Your Customer) norms in Indian banking?',
+      options: [
+        'To increase loan interest rates',
+        'To prevent money laundering and verify customer identity',
+        'To waive minimum balance requirements',
+        'To replace PAN cards with passbooks',
+      ],
+      correctIndex: 1,
+    ),
+    QuizQuestion(
+      id: 'q2',
+      question:
+          'Which account type is best suited for salaried individuals seeking interest on deposits and easy liquidity?',
+      options: [
+        'Current Account',
+        'Fixed Deposit Account',
+        'Savings Account',
+        'Nostro Account',
+      ],
+      correctIndex: 2,
+    ),
+    QuizQuestion(
+      id: 'q3',
+      question: 'In retail banking, what does CASA ratio measure?',
+      options: [
+        'Credit Card and Auto Loan Sales',
+        'Proportion of Current and Savings Account deposits to total deposits',
+        'Cash Available in Branch ATMs',
+        'Customer Acquisition Spend Average',
+      ],
+      correctIndex: 1,
+    ),
+    QuizQuestion(
+      id: 'q4',
+      question:
+          'Which regulatory body oversees commercial banks like HDFC Bank in India?',
+      options: ['SEBI', 'IRDAI', 'Reserve Bank of India (RBI)', 'NABARD'],
+      correctIndex: 2,
+    ),
+    QuizQuestion(
+      id: 'q5',
+      question:
+          'When cross-selling a wealth or insurance product to a bank customer, what must come first?',
+      options: [
+        'Pushing the highest-commission product immediately',
+        'Need-based profiling and suitability assessment',
+        'Skipping product risk disclosures',
+        'Opening multiple accounts without consent',
+      ],
+      correctIndex: 1,
+    ),
+  ];
+
+  final List<AssessmentAttempt> _assessmentAttempts = [];
+  List<AssessmentAttempt> get assessmentAttempts =>
+      List.unmodifiable(_assessmentAttempts);
+
+  // Stage 3: Self Introduction
+  String _selfIntroScript = '';
+  String get selfIntroScript => _selfIntroScript;
+  bool _selfIntroCompleted = false;
+  List<StudyModule> _selfIntroGuides = [];
+  List<StudyModule> get selfIntroGuides => List.unmodifiable(_selfIntroGuides);
+
+  // Stage 4: AI Mock Interview
+  final List<MockInterviewPrompt> mockInterviewPrompts = const [
+    MockInterviewPrompt(
+      id: 'mi1',
+      category: 'Self Introduction',
+      question:
+          'Tell me about yourself and why you want to build a career in retail banking with HDFC Bank.',
+      keywords: ['banking', 'customer', 'hdfc', 'career', 'finance', 'growth'],
+    ),
+    MockInterviewPrompt(
+      id: 'mi2',
+      category: 'Banking Domain',
+      question:
+          'How would you explain the difference between a Savings Account, Current Account, and Fixed Deposit to a new customer?',
+      keywords: [
+        'savings',
+        'interest',
+        'current',
+        'business',
+        'fixed',
+        'deposit',
+      ],
+    ),
+    MockInterviewPrompt(
+      id: 'mi3',
+      category: 'Sales & Customer Handling',
+      question:
+          'A walk-in customer is upset about a delayed debit card delivery. How will you handle the situation professionally?',
+      keywords: ['listen', 'apologize', 'verify', 'resolve', 'track', 'follow'],
+    ),
+  ];
+
+  MockInterviewResult? _mockInterviewResult;
+  MockInterviewResult? get mockInterviewResult => _mockInterviewResult;
+
+  // Stage 5: Grooming
+  final List<String> groomingChecklist = const [
+    'Formal attire: Crisp light-colored full-sleeve shirt / formal blazer & trousers or formal Indian wear',
+    'Neat hair, clean-shaven or well-trimmed beard, minimal professional accessories',
+    'Well-lit plain background with camera at eye level',
+    'Clear posture, confident eye contact, and 45–60 second introduction clip',
+  ];
+  final Set<int> _checkedGroomingItems = {};
+  Set<int> get checkedGroomingItems => Set.unmodifiable(_checkedGroomingItems);
+
+  GroomingSubmission _groomingSubmission = const GroomingSubmission();
+  GroomingSubmission get groomingSubmission => _groomingSubmission;
+
+  // Stage 6: NISM Study & Result Verification
+  List<StudyModule> _nismModules = _initialNismModules();
+  List<StudyModule> get nismModules => List.unmodifiable(_nismModules);
+
+  NismSubmission _nismSubmission = const NismSubmission();
+  NismSubmission get nismSubmission => _nismSubmission;
+
+  // Stage 7: Certificate
+  CertificateData? _certificate;
+  CertificateData? get certificate => _certificate;
+
+  // --- Auth (Offline Demo) ---
+  String? login(String loginId, String password) {
+    final cleanId = loginId.trim().toUpperCase();
+    final cleanPwd = password.trim();
+    if (cleanId.isEmpty || cleanPwd.isEmpty) {
+      return 'Please enter your Admin-issued Login ID and Password.';
+    }
+    if (cleanPwd.length < 4) {
+      return 'Password must be at least 4 characters.';
+    }
+
+    _isLiveMode = false;
+    _lastSyncMessage = 'Offline Demo Mode';
+    _candidate = CandidateProfile(
+      loginId: cleanId,
+      fullName: cleanId == 'FIC-HDFC-2026-01'
+          ? 'Arun Kumar S'
+          : 'FIC Candidate',
+      email: 'arun.kumar@fictraining.in',
+      phone: '+91 98401 22450',
+      bank: _hdfcBank,
+    );
+    notifyListeners();
+    return null;
+  }
+
+  // --- Auth (Live Spring Boot Backend) ---
+  Future<String?> loginLive({
+    required String loginId,
+    required String password,
+    String? customBaseUrl,
+  }) async {
+    final cleanId = loginId.trim().toUpperCase();
+    final cleanPwd = password.trim();
+    if (cleanId.isEmpty || cleanPwd.isEmpty) {
+      return 'Please enter your Admin-issued Login ID and Password.';
+    }
+    if (customBaseUrl != null && customBaseUrl.trim().isNotEmpty) {
+      apiClient.setBaseUrl(customBaseUrl);
+    }
+
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      final auth = await apiClient.login(loginId: cleanId, password: cleanPwd);
+      final role = (auth['role'] ?? '').toString();
+      if (role != 'CANDIDATE') {
+        apiClient.clearSession();
+        return 'This account ($role) is not a Candidate login. Use a Candidate Login ID.';
+      }
+      _isLiveMode = true;
+      await refreshFromBackend();
+      return null;
+    } catch (e) {
+      apiClient.clearSession();
+      _isLiveMode = false;
+      return 'Could not connect to Spring Boot API (${apiClient.baseUrl}): $e';
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshFromBackend() async {
+    if (!_isLiveMode) return;
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      final data = await apiClient.fetchDashboard();
+      _hydrateFromDashboard(data);
+      try {
+        final rawMods = await apiClient.fetchBankPrepModules();
+        final prepDone =
+            (data['profile'] as Map<String, dynamic>)['bankPrepCompleted'] ==
+            true;
+        _serverBankPrepCompleted = prepDone;
+        // Live Mode: ALWAYS use real DB rows (zero hardcoded mockup fallback)
+        _bankPrepModules = rawMods.map((raw) {
+          final m = raw as Map<String, dynamic>;
+          final type = (m['contentType'] ?? 'VIDEO').toString().toUpperCase();
+          final mediaKey = (m['s3Key'] ?? '').toString();
+          final resolvedUrl = mediaKey.isEmpty
+              ? null
+              : apiClient.resolveMediaUrl(mediaKey);
+          final title = (m['title'] ?? 'Banking Lesson').toString();
+          final rawQ = (m['demoQuestion'] ?? '').toString().trim();
+          QuizQuestion? parsedDemoQ;
+          if (rawQ.isNotEmpty) {
+            final opts = <String>[
+              for (final key in [
+                'demoOptionA',
+                'demoOptionB',
+                'demoOptionC',
+                'demoOptionD',
+              ])
+                if ((m[key] ?? '').toString().trim().isNotEmpty)
+                  (m[key] ?? '').toString().trim(),
+            ];
+            if (opts.length >= 2) {
+              final rawIdx = (m['demoCorrectIndex'] as num?)?.toInt() ?? 0;
+              final safeIdx = rawIdx.clamp(0, opts.length - 1);
+              parsedDemoQ = QuizQuestion(
+                id: 'demo-${m['id'] ?? title}',
+                question: rawQ,
+                options: opts,
+                correctIndex: safeIdx,
+              );
+            }
+          }
+          return StudyModule(
+            id: (m['id'] ?? title).toString(),
+            dayNumber: (m['dayNumber'] as num?)?.toInt() ?? 1,
+            title: title,
+            durationLabel: type == 'VIDEO'
+                ? 'Video Lecture'
+                : 'PDF Study Guide',
+            summary:
+                'Admin-published ${type == 'VIDEO' ? 'video lecture' : 'PDF study material'} for ${_candidate?.bank.name ?? 'your assigned bank'}.',
+            videoUrl: type == 'VIDEO' ? resolvedUrl : null,
+            pdfTitle: type == 'PDF' ? '$title.pdf' : '$title.pdf',
+            pdfUrl: type == 'PDF' ? resolvedUrl : null,
+            demoQuestion: parsedDemoQ,
+            keyPoints: const [
+              'Watch the full Admin-published lecture or read the attached PDF study guide.',
+              'Review the key concepts before taking Stage 2 (Bank Assessment Test).',
+            ],
+            isCompleted: prepDone,
+          );
+        }).toList();
+        final rawIntroGuides = await apiClient.fetchModulesByCategory(
+          'SELF_INTRO_GUIDE',
+        );
+        _selfIntroGuides = rawIntroGuides.map((raw) {
+          final m = raw as Map<String, dynamic>;
+          final type = (m['contentType'] ?? 'VIDEO').toString().toUpperCase();
+          final mediaKey = (m['s3Key'] ?? '').toString();
+          final resolvedUrl = mediaKey.isEmpty
+              ? null
+              : apiClient.resolveMediaUrl(mediaKey);
+          final title = (m['title'] ?? 'Self Introduction Guide').toString();
+          return StudyModule(
+            id: (m['id'] ?? title).toString(),
+            dayNumber: 1,
+            title: title,
+            durationLabel: type == 'VIDEO' ? 'Trainer Demo Video' : 'PDF Guide',
+            summary:
+                'Uploaded by your FIC Admin to demonstrate a winning self-introduction.',
+            videoUrl: type == 'VIDEO' ? resolvedUrl : null,
+            pdfTitle: type == 'PDF' ? title : null,
+            keyPoints: const [],
+          );
+        }).toList();
+      } catch (_) {}
+      _lastSyncMessage = 'Synced with Spring Boot API';
+    } catch (e) {
+      _lastSyncMessage = 'Sync warning: $e';
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  void _hydrateFromDashboard(Map<String, dynamic> data) {
+    final profile = data['profile'] as Map<String, dynamic>;
+    final user = profile['user'] as Map<String, dynamic>;
+    final bank = profile['bank'] as Map<String, dynamic>;
+
+    _candidate = CandidateProfile(
+      loginId: (user['loginId'] ?? '').toString(),
+      fullName: (user['fullName'] ?? 'FIC Candidate').toString(),
+      email: (user['email'] ?? '').toString(),
+      phone: (user['phone'] ?? '').toString(),
+      bank: BankTrack(
+        id: (bank['id'] ?? '').toString(),
+        name: (bank['name'] ?? 'HDFC Bank').toString(),
+        code: (bank['code'] ?? 'HDFC').toString(),
+        roleTitle: (bank['roleTitle'] ?? 'Retail Banking Track').toString(),
+        tagline: (bank['description'] ?? 'FIC Banking Readiness').toString(),
+      ),
+    );
+
+    final prepDone = profile['bankPrepCompleted'] == true;
+    if (prepDone) {
+      _bankPrepModules = _bankPrepModules
+          .map((m) => m.copyWith(isCompleted: true))
+          .toList();
+    }
+
+    final intro = (profile['selfIntroScript'] ?? '').toString();
+    if (intro.isNotEmpty) {
+      _selfIntroScript = intro;
+      _selfIntroCompleted = true;
+    }
+
+    _assessmentAttempts.clear();
+    final rawAttempts = data['assessmentAttempts'] as List<dynamic>? ?? [];
+    for (final raw in rawAttempts) {
+      final a = raw as Map<String, dynamic>;
+      _assessmentAttempts.add(
+        AssessmentAttempt(
+          attemptNumber: (a['attemptNumber'] as num).toInt(),
+          correctAnswers: (a['correctAnswers'] as num).toInt(),
+          totalQuestions: (a['totalQuestions'] as num).toInt(),
+          scorePercent: (a['scorePercent'] as num).toDouble(),
+          passed: a['passed'] == true,
+          submittedAt:
+              DateTime.tryParse((a['submittedAt'] ?? '').toString()) ??
+              DateTime.now(),
+        ),
+      );
+    }
+
+    final rawMock = data['latestMockInterview'] as Map<String, dynamic>?;
+    if (rawMock != null) {
+      _mockInterviewResult = _parseMockInterviewFromApi(rawMock);
+    }
+
+    final rawGrooming =
+        data['latestGroomingSubmission'] as Map<String, dynamic>?;
+    if (rawGrooming != null) {
+      _groomingSubmission = GroomingSubmission(
+        fileName: (rawGrooming['videoS3Key'] ?? '').toString().split('/').last,
+        s3Key: rawGrooming['videoS3Key']?.toString(),
+        status: _parseReviewStatus(rawGrooming['reviewStatus']?.toString()),
+        score: (rawGrooming['score'] as num?)?.toDouble(),
+        reviewerRemarks: rawGrooming['reviewerRemarks']?.toString(),
+        submittedAt: DateTime.tryParse(
+          (rawGrooming['submittedAt'] ?? '').toString(),
+        ),
+      );
+    }
+
+    final rawNism = data['latestNismSubmission'] as Map<String, dynamic>?;
+    if (rawNism != null) {
+      _nismModules = _nismModules
+          .map((m) => m.copyWith(isCompleted: true))
+          .toList();
+      _nismSubmission = NismSubmission(
+        screenshotFileName: (rawNism['screenshotS3Key'] ?? '')
+            .toString()
+            .split('/')
+            .last,
+        s3Key: rawNism['screenshotS3Key']?.toString(),
+        certificateNumber: rawNism['certificateNo']?.toString(),
+        claimedScore: (rawNism['claimedScore'] as num?)?.toDouble(),
+        verifiedScore: (rawNism['verifiedScore'] as num?)?.toDouble(),
+        status: _parseReviewStatus(rawNism['verificationStatus']?.toString()),
+        reviewerRemarks: rawNism['reviewerRemarks']?.toString(),
+        submittedAt: DateTime.tryParse(
+          (rawNism['submittedAt'] ?? '').toString(),
+        ),
+      );
+    }
+
+    final rawCert = data['certificate'] as Map<String, dynamic>?;
+    if (rawCert != null) {
+      final code = (rawCert['certificateCode'] ?? '').toString();
+      _certificate = CertificateData(
+        certificateCode: code,
+        candidateName: _candidate!.fullName,
+        bankName: _candidate!.bank.name,
+        overallScore: (rawCert['finalScore'] as num).toDouble(),
+        issuedAt:
+            DateTime.tryParse((rawCert['issuedAt'] ?? '').toString()) ??
+            DateTime.now(),
+        verifyUrl: '${apiClient.baseUrl}/public/certificates/verify/$code',
+      );
+    }
+  }
+
+  MockInterviewResult _parseMockInterviewFromApi(Map<String, dynamic> data) {
+    final strengths = <String>[];
+    final improvements = <String>[];
+    final qEvals = <QuestionEvaluationItem>[];
+
+    final rawAnalysis = data['analysisJson']?.toString();
+    if (rawAnalysis != null && rawAnalysis.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawAnalysis) as Map<String, dynamic>;
+        for (final s in (decoded['strengths'] as List<dynamic>? ?? [])) {
+          strengths.add(s.toString());
+        }
+        for (final imp in (decoded['improvements'] as List<dynamic>? ?? [])) {
+          improvements.add(imp.toString());
+        }
+        for (final item
+            in (decoded['questionEvaluations'] as List<dynamic>? ?? [])) {
+          final m = item as Map<String, dynamic>;
+          qEvals.add(
+            QuestionEvaluationItem(
+              question: (m['question'] ?? '').toString(),
+              candidateAnswer: (m['candidateAnswer'] ?? '').toString(),
+              score: (m['score'] as num?)?.toDouble() ?? 0.0,
+              critique: (m['critique'] ?? '').toString(),
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+
+    return MockInterviewResult(
+      communicationScore: (data['communicationScore'] as num).toDouble(),
+      domainScore: (data['domainScore'] as num).toDouble(),
+      confidenceScore: (data['confidenceScore'] as num).toDouble(),
+      overallScore: (data['overallScore'] as num).toDouble(),
+      passed: data['passed'] == true,
+      feedback: (data['feedback'] ?? '').toString(),
+      engineLabel: (data['evaluationMode'] ?? 'OLLAMA').toString(),
+      completedAt:
+          DateTime.tryParse((data['completedAt'] ?? '').toString()) ??
+          DateTime.now(),
+      strengths: strengths,
+      improvements: improvements,
+      questionEvaluations: qEvals,
+    );
+  }
+
+  ReviewStatus _parseReviewStatus(String? raw) {
+    switch (raw) {
+      case 'PENDING':
+        return ReviewStatus.pending;
+      case 'APPROVED':
+        return ReviewStatus.approved;
+      case 'REJECTED':
+        return ReviewStatus.rejected;
+      default:
+        return ReviewStatus.notSubmitted;
+    }
+  }
+
+  void logout() {
+    apiClient.clearSession();
+    _isLiveMode = false;
+    _candidate = null;
+    _bankPrepModules = _initialBankPrepModules();
+    _assessmentAttempts.clear();
+    _selfIntroScript = '';
+    _selfIntroCompleted = false;
+    _mockInterviewResult = null;
+    _checkedGroomingItems.clear();
+    _groomingSubmission = const GroomingSubmission();
+    _nismModules = _initialNismModules();
+    _nismSubmission = const NismSubmission();
+    _certificate = null;
+    notifyListeners();
+  }
+
+  // --- Stage Progression Logic ---
+  bool get isBankPrepComplete {
+    if (_bankPrepModules.isEmpty) return _serverBankPrepCompleted;
+    return _bankPrepModules.every((module) => module.isCompleted);
+  }
+
+  double? get bestAssessmentScore {
+    if (_assessmentAttempts.isEmpty) return null;
+    return _assessmentAttempts
+        .map((a) => a.scorePercent)
+        .reduce((a, b) => a > b ? a : b);
+  }
+
+  bool get isAssessmentPassed =>
+      _assessmentAttempts.any((attempt) => attempt.passed);
+
+  bool get isSelfIntroComplete => _selfIntroCompleted;
+
+  bool get isMockInterviewPassed =>
+      _mockInterviewResult != null && _mockInterviewResult!.passed;
+
+  bool get isGroomingApproved =>
+      _groomingSubmission.status == ReviewStatus.approved;
+
+  bool get isNismStudyComplete =>
+      _nismModules.every((module) => module.isCompleted);
+
+  bool get isNismVerified => _nismSubmission.status == ReviewStatus.approved;
+
+  bool isStageCompleted(TrainingStage stage) {
+    switch (stage) {
+      case TrainingStage.bankPrep:
+        return isBankPrepComplete;
+      case TrainingStage.assessment:
+        return isAssessmentPassed;
+      case TrainingStage.selfIntro:
+        return isSelfIntroComplete;
+      case TrainingStage.mockInterview:
+        return isMockInterviewPassed;
+      case TrainingStage.grooming:
+        return isGroomingApproved;
+      case TrainingStage.nism:
+        return isNismVerified;
+      case TrainingStage.certificate:
+        return _certificate != null;
+    }
+  }
+
+  bool isStageUnlocked(TrainingStage stage) {
+    switch (stage) {
+      case TrainingStage.bankPrep:
+        return true;
+      case TrainingStage.assessment:
+        return isBankPrepComplete;
+      case TrainingStage.selfIntro:
+        return isAssessmentPassed;
+      case TrainingStage.mockInterview:
+        return isSelfIntroComplete;
+      case TrainingStage.grooming:
+        return isMockInterviewPassed;
+      case TrainingStage.nism:
+        return isGroomingApproved;
+      case TrainingStage.certificate:
+        return isNismVerified &&
+            readinessStatus == ReadinessStatus.interviewReady;
+    }
+  }
+
+  int get completedStagesCount {
+    var count = 0;
+    for (final stage in TrainingStage.values) {
+      if (isStageCompleted(stage)) count++;
+    }
+    return count;
+  }
+
+  double get overallProgressFraction =>
+      completedStagesCount / TrainingStage.values.length;
+
+  /// Weighted score formula from Blueprint:
+  /// 25% Assessment + 30% Mock Interview + 20% Grooming + 25% NISM
+  double? get overallScore {
+    if (!isAssessmentPassed ||
+        !isMockInterviewPassed ||
+        !isGroomingApproved ||
+        !isNismVerified) {
+      return null;
+    }
+    final assess = bestAssessmentScore ?? 0;
+    final mock = _mockInterviewResult?.overallScore ?? 0;
+    final grooming = _groomingSubmission.score ?? 0;
+    final nism = _nismSubmission.verifiedScore ?? 0;
+    return (0.25 * assess) + (0.30 * mock) + (0.20 * grooming) + (0.25 * nism);
+  }
+
+  ReadinessStatus get readinessStatus {
+    final score = overallScore;
+    if (score != null && score >= overallReadyThreshold) {
+      return ReadinessStatus.interviewReady;
+    }
+    return ReadinessStatus.inProgress;
+  }
+
+  void _syncAsync(Future<void> Function() action) {
+    if (!_isLiveMode) return;
+    action()
+        .then((_) {
+          _lastSyncMessage = 'Synced with Spring Boot API';
+          notifyListeners();
+        })
+        .catchError((Object e) {
+          _lastSyncMessage = 'Sync error: $e';
+          notifyListeners();
+        });
+  }
+
+  // --- Stage 1 Actions ---
+  void toggleBankPrepModule(String moduleId) {
+    _bankPrepModules = _bankPrepModules
+        .map(
+          (m) => m.id == moduleId ? m.copyWith(isCompleted: !m.isCompleted) : m,
+        )
+        .toList();
+    notifyListeners();
+    if (isBankPrepComplete) {
+      _syncAsync(() async => await apiClient.completeBankPrep());
+    }
+  }
+
+  // --- Stage 2 Actions ---
+  AssessmentAttempt submitAssessment(Map<int, int> selectedAnswers) {
+    var correct = 0;
+    for (var i = 0; i < assessmentQuestions.length; i++) {
+      if (selectedAnswers[i] == assessmentQuestions[i].correctIndex) {
+        correct++;
+      }
+    }
+    final percent = (correct / assessmentQuestions.length) * 100.0;
+    final passed = percent >= assessmentPassThreshold;
+    final attempt = AssessmentAttempt(
+      attemptNumber: _assessmentAttempts.length + 1,
+      correctAnswers: correct,
+      totalQuestions: assessmentQuestions.length,
+      scorePercent: percent,
+      passed: passed,
+      submittedAt: DateTime.now(),
+    );
+    _assessmentAttempts.add(attempt);
+    notifyListeners();
+
+    _syncAsync(() async {
+      await apiClient.submitAssessment(
+        correctAnswers: correct,
+        totalQuestions: assessmentQuestions.length,
+      );
+    });
+    return attempt;
+  }
+
+  // --- Stage 3 Actions ---
+  void saveSelfIntro(String script) {
+    _selfIntroScript = script.trim();
+    _selfIntroCompleted = _selfIntroScript.length >= 40;
+    notifyListeners();
+    if (_selfIntroCompleted) {
+      _syncAsync(() async => await apiClient.saveSelfIntro(_selfIntroScript));
+    }
+  }
+
+  // --- Stage 4 Actions ---
+  Future<({String reply, String engine, int? maxTurns})> fetchNextAiTurn({
+    required List<Map<String, String>> history,
+    required int turnNumber,
+    int maxTurns = 4,
+  }) async {
+    final bankName = _candidate?.bank.name ?? 'HDFC Bank';
+    final firstName = (_candidate?.fullName ?? 'Candidate')
+        .split(RegExp(r'\s+'))
+        .first;
+
+    if (_isLiveMode) {
+      try {
+        final data = await apiClient.fetchNextInterviewTurn(
+          history: history,
+          turnNumber: turnNumber,
+          maxTurns: maxTurns,
+        );
+        final reply = (data['reply'] ?? '').toString().trim();
+        final engine = (data['engine'] ?? 'OLLAMA').toString();
+        final serverMaxTurns = (data['maxTurns'] as num?)?.toInt();
+        if (reply.isNotEmpty) {
+          return (reply: reply, engine: engine, maxTurns: serverMaxTurns);
+        }
+      } catch (_) {}
+    }
+
+    final fallback = switch (turnNumber) {
+      1 =>
+        'Hello $firstName, welcome to your $bankName retail banking interview. Could you introduce yourself and tell me why you want to join $bankName?',
+      2 =>
+        'Thank you, $firstName. How would you clearly explain the difference between a Savings Account, a Current Account, and a Fixed Deposit to a new customer?',
+      3 =>
+        'Great. Suppose a walk-in customer at $bankName is upset about a delayed debit card delivery — how would you handle that situation professionally?',
+      _ =>
+        'One final question, $firstName. Why is RBI KYC compliance important in banking, and why should we select you for this role?',
+    };
+    return (reply: fallback, engine: 'DEMO_INTERVIEWER', maxTurns: null);
+  }
+
+  Future<MockInterviewResult> evaluateConversationalTranscript(
+    Map<String, String> qaTranscript, {
+    String? recordingUrl,
+  }) async {
+    if (_isLiveMode) {
+      try {
+        final data = await apiClient.evaluateMockInterviewWithAi(
+          qaTranscript,
+          recordingUrl: recordingUrl,
+        );
+        _mockInterviewResult = _parseMockInterviewFromApi(data);
+        _lastSyncMessage = 'Evaluated via ${_mockInterviewResult!.engineLabel}';
+        notifyListeners();
+        return _mockInterviewResult!;
+      } catch (e) {
+        _lastSyncMessage = 'AI API fallback: $e';
+      }
+    }
+    final mapped = <String, String>{};
+    var idx = 0;
+    for (final val in qaTranscript.values) {
+      if (idx < mockInterviewPrompts.length) {
+        mapped[mockInterviewPrompts[idx].id] = val;
+      }
+      idx++;
+    }
+    return submitMockInterview(mapped);
+  }
+
+  Future<List<MockInterviewPrompt>> loadAiInterviewQuestions() async {
+    if (!_isLiveMode) return mockInterviewPrompts;
+    try {
+      final data = await apiClient.generateInterviewQuestions();
+      final rawList = data['questions'] as List<dynamic>? ?? [];
+      final generated = <MockInterviewPrompt>[];
+      for (var i = 0; i < rawList.length; i++) {
+        final item = rawList[i] as Map<String, dynamic>;
+        final qText = (item['question'] ?? '').toString().trim();
+        if (qText.isEmpty) continue;
+        generated.add(
+          MockInterviewPrompt(
+            id: (item['id'] ?? 'ai-q${i + 1}').toString(),
+            category: (item['category'] ?? 'Banking Interview').toString(),
+            question: qText,
+            keywords: const [
+              'banking',
+              'customer',
+              'kyc',
+              'account',
+              'service',
+            ],
+          ),
+        );
+      }
+      if (generated.isNotEmpty) {
+        return generated;
+      }
+    } catch (_) {}
+    return mockInterviewPrompts;
+  }
+
+  Future<MockInterviewResult> evaluateMockInterviewAsync(
+    Map<String, String> responses, {
+    List<MockInterviewPrompt>? customPrompts,
+  }) async {
+    final prompts = customPrompts ?? mockInterviewPrompts;
+    if (_isLiveMode) {
+      try {
+        final qaMap = <String, String>{};
+        for (final prompt in prompts) {
+          qaMap[prompt.question] = responses[prompt.id] ?? '';
+        }
+        final data = await apiClient.evaluateMockInterviewWithAi(qaMap);
+        _mockInterviewResult = _parseMockInterviewFromApi(data);
+        _lastSyncMessage = 'Evaluated via ${_mockInterviewResult!.engineLabel}';
+        notifyListeners();
+        return _mockInterviewResult!;
+      } catch (e) {
+        _lastSyncMessage = 'AI API fallback: $e';
+      }
+    }
+    return submitMockInterview(responses);
+  }
+
+  MockInterviewResult submitMockInterview(Map<String, String> responses) {
+    var totalKeywordHits = 0;
+    var totalKeywords = 0;
+    var totalWords = 0;
+
+    for (final prompt in mockInterviewPrompts) {
+      final answer = (responses[prompt.id] ?? '').toLowerCase();
+      final words = answer
+          .split(RegExp(r'\s+'))
+          .where((w) => w.isNotEmpty)
+          .toList();
+      totalWords += words.length;
+      totalKeywords += prompt.keywords.length;
+      for (final kw in prompt.keywords) {
+        if (answer.contains(kw)) {
+          totalKeywordHits++;
+        }
+      }
+    }
+
+    final commScore = (55 + (totalWords.clamp(0, 90) / 90) * 40).clamp(
+      40.0,
+      96.0,
+    );
+    final domainScore = (45 + (totalKeywordHits / totalKeywords) * 52).clamp(
+      40.0,
+      98.0,
+    );
+    final confidenceScore = (60 + (totalWords.clamp(0, 75) / 75) * 34).clamp(
+      45.0,
+      95.0,
+    );
+    final overall =
+        (commScore * 0.35) + (domainScore * 0.40) + (confidenceScore * 0.25);
+    final passed = overall >= mockInterviewPassThreshold;
+
+    final feedback = passed
+        ? 'Strong structured banking responses with clear customer-first mindset. Ready for Grooming stage.'
+        : 'Add more banking terminology (KYC, CASA, need-based selling) and elaborate your answers before retrying.';
+
+    _mockInterviewResult = MockInterviewResult(
+      communicationScore: commScore,
+      domainScore: domainScore,
+      confidenceScore: confidenceScore,
+      overallScore: overall,
+      passed: passed,
+      feedback: feedback,
+      engineLabel: 'Phase-1 Rubric Evaluator (Ollama Local AI Ready)',
+      completedAt: DateTime.now(),
+    );
+    notifyListeners();
+
+    _syncAsync(() async {
+      await apiClient.submitMockInterview(
+        communicationScore: commScore,
+        domainScore: domainScore,
+        confidenceScore: confidenceScore,
+        feedback: feedback,
+      );
+    });
+    return _mockInterviewResult!;
+  }
+
+  // --- Stage 5 Actions ---
+  void toggleGroomingChecklistItem(int index) {
+    if (_checkedGroomingItems.contains(index)) {
+      _checkedGroomingItems.remove(index);
+    } else {
+      _checkedGroomingItems.add(index);
+    }
+    notifyListeners();
+  }
+
+  void submitGroomingVideo(String fileName) {
+    final cid = _candidate?.loginId ?? 'CANDIDATE';
+    final fallbackKey = 'candidates/$cid/grooming/$fileName';
+    _groomingSubmission = GroomingSubmission(
+      fileName: fileName,
+      s3Key: fallbackKey,
+      status: ReviewStatus.pending,
+      submittedAt: DateTime.now(),
+    );
+    notifyListeners();
+
+    _syncAsync(() async {
+      final presigned = await apiClient.requestPresignedUpload(
+        category: 'grooming',
+        fileName: fileName,
+      );
+      final s3Key = (presigned['s3Key'] ?? fallbackKey).toString();
+      await apiClient.submitGroomingVideo(s3Key);
+      _groomingSubmission = GroomingSubmission(
+        fileName: fileName,
+        s3Key: s3Key,
+        status: ReviewStatus.pending,
+        submittedAt: DateTime.now(),
+      );
+    });
+  }
+
+  void simulateAdminGroomingReview({
+    required bool approve,
+    double score = 88.0,
+    String? remarks,
+  }) {
+    _groomingSubmission = GroomingSubmission(
+      fileName: _groomingSubmission.fileName ?? 'dress_code_intro.mp4',
+      s3Key: _groomingSubmission.s3Key,
+      status: approve ? ReviewStatus.approved : ReviewStatus.rejected,
+      score: approve ? score : null,
+      reviewerRemarks:
+          remarks ??
+          (approve
+              ? 'Formal banking attire, posture, and lighting approved by Admin.'
+              : 'Please re-record in formal blazer/shirt with better front lighting.'),
+      submittedAt: _groomingSubmission.submittedAt ?? DateTime.now(),
+    );
+    notifyListeners();
+  }
+
+  // --- Stage 6 Actions ---
+  void toggleNismModule(String moduleId) {
+    _nismModules = _nismModules
+        .map(
+          (m) => m.id == moduleId ? m.copyWith(isCompleted: !m.isCompleted) : m,
+        )
+        .toList();
+    notifyListeners();
+  }
+
+  void submitNismResult({
+    required String fileName,
+    required String certificateNumber,
+    required double claimedScore,
+  }) {
+    final cid = _candidate?.loginId ?? 'CANDIDATE';
+    final fallbackKey = 'candidates/$cid/nism/$fileName';
+    _nismSubmission = NismSubmission(
+      screenshotFileName: fileName,
+      s3Key: fallbackKey,
+      certificateNumber: certificateNumber.trim(),
+      claimedScore: claimedScore,
+      status: ReviewStatus.pending,
+      submittedAt: DateTime.now(),
+    );
+    notifyListeners();
+
+    _syncAsync(() async {
+      final presigned = await apiClient.requestPresignedUpload(
+        category: 'nism',
+        fileName: fileName,
+      );
+      final s3Key = (presigned['s3Key'] ?? fallbackKey).toString();
+      await apiClient.submitNismResult(
+        screenshotS3Key: s3Key,
+        certificateNo: certificateNumber.trim(),
+        claimedScore: claimedScore,
+      );
+      _nismSubmission = NismSubmission(
+        screenshotFileName: fileName,
+        s3Key: s3Key,
+        certificateNumber: certificateNumber.trim(),
+        claimedScore: claimedScore,
+        status: ReviewStatus.pending,
+        submittedAt: DateTime.now(),
+      );
+    });
+  }
+
+  void simulateAdminNismVerification({
+    required bool approve,
+    double? verifiedScore,
+    String? remarks,
+  }) {
+    final scoreToUse = verifiedScore ?? _nismSubmission.claimedScore ?? 82.0;
+    _nismSubmission = NismSubmission(
+      screenshotFileName:
+          _nismSubmission.screenshotFileName ?? 'nism_result_screenshot.png',
+      s3Key: _nismSubmission.s3Key,
+      certificateNumber:
+          _nismSubmission.certificateNumber ?? 'NISM-VA-2026-8812',
+      claimedScore: _nismSubmission.claimedScore,
+      verifiedScore: approve ? scoreToUse : null,
+      status: approve ? ReviewStatus.approved : ReviewStatus.rejected,
+      reviewerRemarks:
+          remarks ??
+          (approve
+              ? 'NISM scorecard verified successfully by Admin.'
+              : 'Screenshot blurred — please upload a clear NISM result sheet.'),
+      submittedAt: _nismSubmission.submittedAt ?? DateTime.now(),
+    );
+    _maybeGenerateCertificate();
+    notifyListeners();
+  }
+
+  void _maybeGenerateCertificate() {
+    final score = overallScore;
+    if (score != null &&
+        score >= overallReadyThreshold &&
+        _candidate != null &&
+        _certificate == null) {
+      final code = 'FIC-${_candidate!.bank.code}-2026-00482';
+      _certificate = CertificateData(
+        certificateCode: code,
+        candidateName: _candidate!.fullName,
+        bankName: _candidate!.bank.name,
+        overallScore: score,
+        issuedAt: DateTime.now(),
+        verifyUrl: '${apiClient.baseUrl}/public/certificates/verify/$code',
+      );
+    }
+  }
+
+  static const String _sampleBankingVideoUrl =
+      'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
+
+  static List<StudyModule> _initialBankPrepModules() => const [
+    StudyModule(
+      id: 'bp-1',
+      dayNumber: 1,
+      title: 'HDFC Bank Overview & Retail Banking Products',
+      durationLabel: '25 mins',
+      summary:
+          'Understand HDFC Bank’s market positioning, core retail deposit accounts (Savings, Current, FD/RD), and CASA fundamentals.',
+      videoUrl: _sampleBankingVideoUrl,
+      pdfTitle: 'HDFC_Day1_Retail_Products_Notes.pdf',
+      keyPoints: [
+        'Savings vs Current Account eligibility & minimum balance rules',
+        'CASA ratio significance for bank profitability',
+        'Digital banking channels: NetBanking, PayZapp, SmartHub',
+      ],
+    ),
+    StudyModule(
+      id: 'bp-2',
+      dayNumber: 1,
+      title: 'KYC, AML & RBI Compliance Essentials',
+      durationLabel: '20 mins',
+      summary:
+          'Master mandatory KYC documentation, customer due diligence, and RBI ethical selling guidelines.',
+      videoUrl: _sampleBankingVideoUrl,
+      pdfTitle: 'HDFC_Day1_KYC_AML_RBI_Guide.pdf',
+      keyPoints: [
+        'Officially Valid Documents (OVD): Aadhaar, PAN, Passport, Driving License',
+        'Anti-Money Laundering (AML) red flags & reporting duties',
+        'Zero mis-selling policy and transparent fee disclosure',
+      ],
+    ),
+    StudyModule(
+      id: 'bp-3',
+      dayNumber: 2,
+      title: 'Asset Products: Personal, Home & Auto Loans',
+      durationLabel: '30 mins',
+      summary:
+          'Learn loan eligibility, CIBIL score thresholds, EMI calculation basics, and cross-selling wealth products.',
+      videoUrl: _sampleBankingVideoUrl,
+      pdfTitle: 'HDFC_Day2_Retail_Loans_Handbook.pdf',
+      keyPoints: [
+        'Credit underwriting basics: Income, FOIR, and CIBIL score (750+)',
+        'Need-based cross-selling of Insurance & Mutual Funds',
+        'Handling walk-in customer objections calmly and accurately',
+      ],
+    ),
+    StudyModule(
+      id: 'bp-4',
+      dayNumber: 2,
+      title: 'Branch Operations & Customer Service Etiquette',
+      durationLabel: '20 mins',
+      summary:
+          'Daily branch workflows, TAT commitments, escalation matrix, and building long-term customer trust.',
+      videoUrl: _sampleBankingVideoUrl,
+      pdfTitle: 'HDFC_Day2_Branch_Operations_SOP.pdf',
+      keyPoints: [
+        'First-contact resolution (FCR) and Turnaround Time (TAT)',
+        'Professional greeting, active listening, and follow-up discipline',
+        'Preparing for the Day-2 Bank Assessment Test (70% pass mark)',
+      ],
+    ),
+  ];
+
+  static List<StudyModule> _initialNismModules() => const [
+    StudyModule(
+      id: 'nism-1',
+      dayNumber: 1,
+      title: 'NISM Series V-A: Mutual Fund Structure & SEBI Role',
+      durationLabel: '35 mins',
+      summary:
+          'Three-tier structure of Mutual Funds (Sponsor, Trustees, AMC) and SEBI investor protection framework.',
+      keyPoints: [
+        'Role of AMFI and ARN registration for banking distributors',
+        'Open-ended vs Close-ended schemes and NAV calculation',
+        'Expense ratio, exit loads, and cut-off timings',
+      ],
+    ),
+    StudyModule(
+      id: 'nism-2',
+      dayNumber: 2,
+      title: 'Risk-Return Profiling, SIP & Taxation Basics',
+      durationLabel: '30 mins',
+      summary:
+          'Matching equity, debt, and hybrid schemes to customer risk profiles and exam mock pointers.',
+      keyPoints: [
+        'Riskometer levels (Low to Very High) and asset allocation',
+        'SIP rupee-cost averaging, SWP, and STP mechanisms',
+        'NISM Exam pass criteria: 50% minimum (no negative marking for Series V-A)',
+      ],
+    ),
+  ];
+}

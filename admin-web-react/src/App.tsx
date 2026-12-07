@@ -1,0 +1,2228 @@
+import { useMemo, useState } from 'react';
+import {
+  Award,
+  BookOpen,
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  FileCheck2,
+  LayoutDashboard,
+  LogOut,
+  Plus,
+  Trash2,
+  UploadCloud,
+  Users,
+  Video,
+  XCircle,
+} from 'lucide-react';
+import {
+  API_BASE_URL,
+  INITIAL_BANKS,
+  INITIAL_CANDIDATES,
+  INITIAL_GROOMING_QUEUE,
+  INITIAL_NISM_QUEUE,
+  loginAdminApi,
+} from './data';
+import {
+  Bank,
+  CandidateRecord,
+  GroomingReviewItem,
+  NismReviewItem,
+} from './types';
+
+type NavTab =
+  | 'dashboard'
+  | 'candidates'
+  | 'banks'
+  | 'content'
+  | 'mock_videos'
+  | 'grooming'
+  | 'nism';
+
+interface MockInterviewRecord {
+  id: string;
+  candidateName: string;
+  loginId: string;
+  bankName: string;
+  evaluationMode: string;
+  communicationScore: number;
+  domainScore: number;
+  confidenceScore: number;
+  overallScore: number;
+  passed: boolean;
+  feedback?: string;
+  recordingUrl?: string;
+  completedAt: string;
+}
+
+interface MockQuestionItem {
+  id: string;
+  bankId: string;
+  bankName: string;
+  category: string;
+  questionText: string;
+  sequenceOrder: number;
+}
+
+interface TrainingContentItem {
+  id: string;
+  bankName: string;
+  dayNumber: number;
+  category: 'BANK_PREP' | 'SELF_INTRO_GUIDE' | 'GROOMING_GUIDE' | 'NISM_MATERIAL';
+  contentType: 'VIDEO' | 'PDF';
+  title: string;
+  mediaUrl: string;
+  demoQuestion?: string;
+  demoOptionA?: string;
+  demoOptionB?: string;
+  demoOptionC?: string;
+  demoOptionD?: string;
+  demoCorrectIndex?: number;
+}
+
+const INITIAL_CONTENT: TrainingContentItem[] = [
+  {
+    id: 'mod-1',
+    bankName: 'HDFC Bank',
+    dayNumber: 1,
+    category: 'BANK_PREP',
+    contentType: 'VIDEO',
+    title: 'HDFC Bank Overview & Retail Banking Products',
+    mediaUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+  },
+  {
+    id: 'mod-2',
+    bankName: 'HDFC Bank',
+    dayNumber: 1,
+    category: 'BANK_PREP',
+    contentType: 'VIDEO',
+    title: 'KYC, AML & RBI Compliance Essentials',
+    mediaUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+  },
+  {
+    id: 'mod-3',
+    bankName: 'HDFC Bank',
+    dayNumber: 2,
+    category: 'BANK_PREP',
+    contentType: 'PDF',
+    title: 'Asset Products & Branch Operations Study Guide',
+    mediaUrl: 's3://fic-banking-training-media/banks/hdfc/day2_guide.pdf',
+  },
+];
+
+export default function App() {
+  const [adminUser, setAdminUser] = useState<{
+    loginId: string;
+    fullName: string;
+    mode: 'DEMO' | 'LIVE';
+    token?: string;
+  } | null>(null);
+
+  const [loginId, setLoginId] = useState('ADMIN-FIC-01');
+  const [password, setPassword] = useState('admin@123');
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [banks, setBanks] = useState<Bank[]>(INITIAL_BANKS);
+  const [candidates, setCandidates] =
+    useState<CandidateRecord[]>(INITIAL_CANDIDATES);
+  const [groomingQueue, setGroomingQueue] = useState<GroomingReviewItem[]>(
+    INITIAL_GROOMING_QUEUE
+  );
+  const [nismQueue, setNismQueue] =
+    useState<NismReviewItem[]>(INITIAL_NISM_QUEUE);
+  const [mockRecordings, setMockRecordings] = useState<MockInterviewRecord[]>(
+    []
+  );
+  const [mockQuestions, setMockQuestions] = useState<MockQuestionItem[]>([]);
+  const [mqBankId, setMqBankId] = useState(INITIAL_BANKS[0].id);
+  const [mqCategory, setMqCategory] = useState('Self Introduction');
+  const [mqText, setMqText] = useState('');
+  const [mqStatus, setMqStatus] = useState<string | null>(null);
+
+  // Onboarding Form State
+  const [newBankId, setNewBankId] = useState(INITIAL_BANKS[0].id);
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [generatedCreds, setGeneratedCreds] = useState<string | null>(null);
+
+  // Add Bank Form State
+  const [bankName, setBankName] = useState('');
+  const [bankCode, setBankCode] = useState('');
+  const [bankRole, setBankRole] = useState('');
+
+  // Training Videos & PDFs State
+  const [contentItems, setContentItems] =
+    useState<TrainingContentItem[]>(INITIAL_CONTENT);
+  const [modBankId, setModBankId] = useState(INITIAL_BANKS[0].id);
+  const [modCategory, setModCategory] = useState<
+    'BANK_PREP' | 'SELF_INTRO_GUIDE' | 'GROOMING_GUIDE' | 'NISM_MATERIAL'
+  >('BANK_PREP');
+  const [modDay, setModDay] = useState('1');
+  const [modType, setModType] = useState<'VIDEO' | 'PDF'>('VIDEO');
+  const [modTitle, setModTitle] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+
+  // Lesson Demo Question (Quick Knowledge Check) Upload State
+  const [modDemoQ, setModDemoQ] = useState('');
+  const [modOptA, setModOptA] = useState('');
+  const [modOptB, setModOptB] = useState('');
+  const [modOptC, setModOptC] = useState('');
+  const [modOptD, setModOptD] = useState('');
+  const [modCorrectIdx, setModCorrectIdx] = useState('0');
+
+  // Edit Existing Lesson Demo Question State
+  const [editingDemoId, setEditingDemoId] = useState<string | null>(null);
+  const [editDemoQ, setEditDemoQ] = useState('');
+  const [editOptA, setEditOptA] = useState('');
+  const [editOptB, setEditOptB] = useState('');
+  const [editOptC, setEditOptC] = useState('');
+  const [editOptD, setEditOptD] = useState('');
+  const [editCorrectIdx, setEditCorrectIdx] = useState('0');
+  const [savingDemoQ, setSavingDemoQ] = useState(false);
+
+  // Review Score Inputs
+  const [groomingScores, setGroomingScores] = useState<Record<string, string>>({
+    'grm-1': '88',
+  });
+  const [nismScores, setNismScores] = useState<Record<string, string>>({
+    'nism-1': '84',
+  });
+
+  const pendingGroomingCount = useMemo(
+    () => groomingQueue.filter((g) => g.status === 'PENDING').length,
+    [groomingQueue]
+  );
+  const pendingNismCount = useMemo(
+    () => nismQueue.filter((n) => n.status === 'PENDING').length,
+    [nismQueue]
+  );
+  const interviewReadyCount = useMemo(
+    () =>
+      candidates.filter((c) => c.readinessStatus === 'INTERVIEW_READY').length,
+    [candidates]
+  );
+
+  async function handleLogin(useLiveBackend: boolean) {
+    setLoginError(null);
+    if (!loginId.trim() || !password.trim()) {
+      setLoginError('Enter Admin Login ID and Password.');
+      return;
+    }
+    if (useLiveBackend) {
+      try {
+        const res = await loginAdminApi(loginId, password);
+        setAdminUser({
+          loginId: res.loginId,
+          fullName: res.fullName,
+          mode: 'LIVE',
+          token: res.accessToken,
+        });
+        await loadLiveBanksAndModules(res.accessToken);
+      } catch (err) {
+        setLoginError(
+          err instanceof Error
+            ? `${err.message} (Start backend-spring on :8081 or use Demo Mode)`
+            : 'Backend unavailable'
+        );
+      }
+      return;
+    }
+    setAdminUser({
+      loginId: loginId.trim().toUpperCase(),
+      fullName: 'FIC Operations Admin',
+      mode: 'DEMO',
+    });
+  }
+
+  async function handleOnboardCandidate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    const bank = banks.find((b) => b.id === newBankId) ?? banks[0];
+    const seq = String(candidates.length + 1).padStart(2, '0');
+    const createdLoginId = `FIC-${bank.code}-2026-${seq}`;
+    const tempPassword = `${bank.code.toLowerCase()}@${Math.floor(100 + Math.random() * 900)}`;
+
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/admin/candidates`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminUser.token}`,
+          },
+          body: JSON.stringify({
+            loginId: createdLoginId,
+            password: tempPassword,
+            fullName: newName.trim(),
+            email: newEmail.trim() || `${createdLoginId.toLowerCase()}@fictraining.in`,
+            phone: newPhone.trim() || '+91 90000 00000',
+            bankId: bank.id,
+          }),
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          setGeneratedCreds(`Failed to onboard candidate: ${errText || res.status}`);
+          return;
+        }
+        await loadLiveBanksAndModules(adminUser.token);
+        setGeneratedCreds(
+          `Saved to DB: ${newName.trim()} (${bank.name}) — Login ID: ${createdLoginId} | Password: ${tempPassword}`
+        );
+      } catch (err) {
+        setGeneratedCreds(
+          `Error onboarding candidate: ${err instanceof Error ? err.message : 'Network error'}`
+        );
+        return;
+      }
+    } else {
+      const created: CandidateRecord = {
+        id: `cand-${Date.now()}`,
+        loginId: createdLoginId,
+        fullName: newName.trim(),
+        email: newEmail.trim() || 'candidate@fictraining.in',
+        phone: newPhone.trim() || '+91 90000 00000',
+        bankId: bank.id,
+        bankName: bank.name,
+        currentStage: 'BANK_PREP',
+        readinessStatus: 'IN_PROGRESS',
+      };
+      setCandidates((prev) => [created, ...prev]);
+      setGeneratedCreds(
+        `Created ${created.fullName} (${bank.name}) — Login ID: ${createdLoginId} | Password: ${tempPassword}`
+      );
+    }
+    setNewName('');
+    setNewEmail('');
+    setNewPhone('');
+  }
+
+  async function handleAddBank(e: React.FormEvent) {
+    e.preventDefault();
+    if (!bankName.trim() || !bankCode.trim()) return;
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/admin/banks`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminUser.token}`,
+          },
+          body: JSON.stringify({
+            name: bankName.trim(),
+            code: bankCode.trim().toUpperCase(),
+            roleTitle: bankRole.trim() || 'Retail Banking Officer Track',
+            description: 'Custom banking training and recruitment track.',
+          }),
+        });
+        if (res.ok) {
+          await loadLiveBanksAndModules(adminUser.token);
+        }
+      } catch {
+        return;
+      }
+    } else {
+      const created: Bank = {
+        id: `bank-${Date.now()}`,
+        name: bankName.trim(),
+        code: bankCode.trim().toUpperCase(),
+        roleTitle: bankRole.trim() || 'Retail Banking Officer Track',
+        description: 'Custom banking training and recruitment track.',
+      };
+      setBanks((prev) => [...prev, created]);
+    }
+    setBankName('');
+    setBankCode('');
+    setBankRole('');
+  }
+
+  async function loadLiveBanksAndModules(token: string) {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [banksRes, modsRes, candsRes, groomRes, nismRes, mocksRes, mqRes] =
+        await Promise.all([
+          fetch(`${API_BASE_URL}/admin/banks`, { headers }),
+          fetch(`${API_BASE_URL}/admin/modules`, { headers }),
+          fetch(`${API_BASE_URL}/admin/candidates`, { headers }),
+          fetch(`${API_BASE_URL}/admin/reviews/grooming?status=PENDING`, {
+            headers,
+          }),
+          fetch(`${API_BASE_URL}/admin/reviews/nism?status=PENDING`, {
+            headers,
+          }),
+          fetch(`${API_BASE_URL}/admin/mock-interviews`, { headers }),
+          fetch(`${API_BASE_URL}/admin/mock-questions`, { headers }),
+        ]);
+
+      if (banksRes.ok) {
+        const liveBanks = (await banksRes.json()) as Bank[];
+        setBanks(liveBanks);
+        if (liveBanks.length > 0) {
+          setNewBankId(liveBanks[0].id);
+          setModBankId(liveBanks[0].id);
+          setMqBankId(liveBanks[0].id);
+        }
+      }
+      if (modsRes.ok) {
+        const liveMods = (await modsRes.json()) as Array<{
+          id: string;
+          bank: { name: string };
+          dayNumber: number;
+          category:
+            | 'BANK_PREP'
+            | 'SELF_INTRO_GUIDE'
+            | 'GROOMING_GUIDE'
+            | 'NISM_MATERIAL';
+          contentType: 'VIDEO' | 'PDF';
+          title: string;
+          s3Key: string;
+          demoQuestion?: string;
+          demoOptionA?: string;
+          demoOptionB?: string;
+          demoOptionC?: string;
+          demoOptionD?: string;
+          demoCorrectIndex?: number;
+        }>;
+        const apiOrigin = API_BASE_URL.replace(/\/api\/v1$/, '');
+        setContentItems(
+          liveMods.map((m) => ({
+            id: m.id,
+            bankName: m.bank?.name ?? 'HDFC Bank',
+            dayNumber: m.dayNumber,
+            category: m.category,
+            contentType: m.contentType,
+            title: m.title,
+            mediaUrl: m.s3Key.startsWith('/')
+              ? `${apiOrigin}${m.s3Key}`
+              : m.s3Key,
+            demoQuestion: m.demoQuestion,
+            demoOptionA: m.demoOptionA,
+            demoOptionB: m.demoOptionB,
+            demoOptionC: m.demoOptionC,
+            demoOptionD: m.demoOptionD,
+            demoCorrectIndex: m.demoCorrectIndex,
+          }))
+        );
+      }
+      if (candsRes.ok) {
+        const liveCands = (await candsRes.json()) as Array<{
+          id: string;
+          user: {
+            loginId: string;
+            fullName: string;
+            email?: string;
+            phone?: string;
+          };
+          bank: { id: string; name: string };
+          currentStage: CandidateRecord['currentStage'];
+          readinessStatus: CandidateRecord['readinessStatus'];
+          overallScore?: number;
+        }>;
+        setCandidates(
+          liveCands.map((c) => ({
+            id: c.id,
+            loginId: c.user?.loginId ?? '',
+            fullName: c.user?.fullName ?? '',
+            email: c.user?.email ?? '',
+            phone: c.user?.phone ?? '',
+            bankId: c.bank?.id ?? '',
+            bankName: c.bank?.name ?? '',
+            currentStage: c.currentStage,
+            readinessStatus: c.readinessStatus,
+            overallScore: c.overallScore,
+          }))
+        );
+      }
+      if (groomRes.ok) {
+        const liveGroom = (await groomRes.json()) as Array<{
+          id: string;
+          candidate: {
+            id: string;
+            user: { fullName: string; loginId: string };
+            bank: { name: string };
+          };
+          videoS3Key: string;
+          reviewStatus: GroomingReviewItem['status'];
+          score?: number;
+          reviewerRemarks?: string;
+          submittedAt: string;
+        }>;
+        setGroomingQueue(
+          liveGroom.map((g) => ({
+            id: g.id,
+            candidateId: g.candidate?.id ?? '',
+            candidateName: g.candidate?.user?.fullName ?? '',
+            loginId: g.candidate?.user?.loginId ?? '',
+            bankName: g.candidate?.bank?.name ?? '',
+            videoS3Key: g.videoS3Key,
+            status: g.reviewStatus,
+            score: g.score,
+            remarks: g.reviewerRemarks,
+            submittedAt: g.submittedAt,
+          }))
+        );
+      }
+      if (nismRes.ok) {
+        const liveNism = (await nismRes.json()) as Array<{
+          id: string;
+          candidate: {
+            id: string;
+            user: { fullName: string; loginId: string };
+            bank: { name: string };
+          };
+          screenshotS3Key: string;
+          certificateNo?: string;
+          claimedScore?: number;
+          verifiedScore?: number;
+          verificationStatus: NismReviewItem['status'];
+          reviewerRemarks?: string;
+          submittedAt: string;
+        }>;
+        setNismQueue(
+          liveNism.map((n) => ({
+            id: n.id,
+            candidateId: n.candidate?.id ?? '',
+            candidateName: n.candidate?.user?.fullName ?? '',
+            loginId: n.candidate?.user?.loginId ?? '',
+            bankName: n.candidate?.bank?.name ?? '',
+            screenshotS3Key: n.screenshotS3Key,
+            certificateNo: n.certificateNo ?? '',
+            claimedScore: n.claimedScore ?? 0,
+            verifiedScore: n.verifiedScore,
+            status: n.verificationStatus,
+            remarks: n.reviewerRemarks,
+            submittedAt: n.submittedAt,
+          }))
+        );
+      }
+      if (mocksRes.ok) {
+        const apiOrigin = API_BASE_URL.replace(/\/api\/v1$/, '');
+        const liveMocks = (await mocksRes.json()) as Array<{
+          id: string;
+          candidate?: {
+            user?: { fullName?: string; loginId?: string };
+            bank?: { name?: string };
+          };
+          evaluationMode?: string;
+          communicationScore?: number;
+          domainScore?: number;
+          confidenceScore?: number;
+          overallScore?: number;
+          passed?: boolean;
+          feedback?: string;
+          recordingUrl?: string;
+          completedAt?: string;
+        }>;
+        setMockRecordings(
+          liveMocks.map((m) => ({
+            id: m.id,
+            candidateName: m.candidate?.user?.fullName ?? 'Candidate',
+            loginId: m.candidate?.user?.loginId ?? '',
+            bankName: m.candidate?.bank?.name ?? 'HDFC Bank',
+            evaluationMode: m.evaluationMode ?? 'OLLAMA',
+            communicationScore: Number(m.communicationScore ?? 0),
+            domainScore: Number(m.domainScore ?? 0),
+            confidenceScore: Number(m.confidenceScore ?? 0),
+            overallScore: Number(m.overallScore ?? 0),
+            passed: Boolean(m.passed),
+            feedback: m.feedback,
+            recordingUrl: m.recordingUrl
+              ? m.recordingUrl.startsWith('/')
+                ? `${apiOrigin}${m.recordingUrl}`
+                : m.recordingUrl
+              : undefined,
+            completedAt: m.completedAt ?? '',
+          }))
+        );
+      }
+      if (mqRes.ok) {
+        const liveQs = (await mqRes.json()) as Array<{
+          id: string;
+          bank?: { id?: string; name?: string };
+          category?: string;
+          questionText?: string;
+          sequenceOrder?: number;
+        }>;
+        setMockQuestions(
+          liveQs.map((q) => ({
+            id: q.id,
+            bankId: q.bank?.id ?? '',
+            bankName: q.bank?.name ?? 'HDFC Bank',
+            category: q.category ?? 'Banking & HR',
+            questionText: q.questionText ?? '',
+            sequenceOrder: q.sequenceOrder ?? 1,
+          }))
+        );
+      }
+    } catch {
+      // Keep current state if unreachable
+    }
+  }
+
+  async function handleAddContent(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modTitle.trim() || !selectedFile) {
+      setUploadStatus('Please enter a Lesson Title and choose a Video or PDF file.');
+      return;
+    }
+
+    setIsUploadingFile(true);
+    setUploadStatus(null);
+
+    try {
+      if (adminUser?.mode === 'LIVE' && adminUser.token) {
+        const formData = new FormData();
+        formData.append('bankId', modBankId);
+        formData.append('category', modCategory);
+        formData.append('dayNumber', modDay);
+        formData.append('title', modTitle.trim());
+        formData.append('contentType', modType);
+        if (modCategory === 'BANK_PREP' && modDemoQ.trim()) {
+          formData.append('demoQuestion', modDemoQ.trim());
+          formData.append('demoOptionA', modOptA.trim());
+          formData.append('demoOptionB', modOptB.trim());
+          formData.append('demoOptionC', modOptC.trim());
+          if (modOptD.trim()) formData.append('demoOptionD', modOptD.trim());
+          formData.append('demoCorrectIndex', modCorrectIdx);
+        }
+        formData.append('file', selectedFile);
+
+        const res = await fetch(`${API_BASE_URL}/admin/modules/upload`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminUser.token}` },
+          body: formData,
+        });
+        if (!res.ok) throw new Error('Upload failed on backend');
+        await loadLiveBanksAndModules(adminUser.token);
+        setUploadStatus(`Uploaded "${selectedFile.name}" and published to Candidate App!`);
+      } else {
+        const bank = banks.find((b) => b.id === modBankId) ?? banks[0];
+        const blobUrl = URL.createObjectURL(selectedFile);
+        setContentItems((prev) => [
+          {
+            id: `mod-${Date.now()}`,
+            bankName: bank.name,
+            dayNumber: Number(modDay) || 1,
+            category: modCategory,
+            contentType: modType,
+            title: modTitle.trim(),
+            mediaUrl: blobUrl,
+            demoQuestion: modCategory === 'BANK_PREP' && modDemoQ.trim() ? modDemoQ.trim() : undefined,
+            demoOptionA: modOptA.trim() || undefined,
+            demoOptionB: modOptB.trim() || undefined,
+            demoOptionC: modOptC.trim() || undefined,
+            demoOptionD: modOptD.trim() || undefined,
+            demoCorrectIndex: Number(modCorrectIdx) || 0,
+          },
+          ...prev,
+        ]);
+        setUploadStatus(`Added "${selectedFile.name}" (Demo Mode preview ready).`);
+      }
+      setModTitle('');
+      setSelectedFile(null);
+      setModDemoQ('');
+      setModOptA('');
+      setModOptB('');
+      setModOptC('');
+      setModOptD('');
+      setModCorrectIdx('0');
+    } catch (err) {
+      setUploadStatus(err instanceof Error ? err.message : 'Upload error');
+    } finally {
+      setIsUploadingFile(false);
+    }
+  }
+
+  function startEditDemoQuestion(item: TrainingContentItem) {
+    setEditingDemoId(item.id);
+    setEditDemoQ(item.demoQuestion ?? '');
+    setEditOptA(item.demoOptionA ?? '');
+    setEditOptB(item.demoOptionB ?? '');
+    setEditOptC(item.demoOptionC ?? '');
+    setEditOptD(item.demoOptionD ?? '');
+    setEditCorrectIdx(String(item.demoCorrectIndex ?? 0));
+  }
+
+  async function handleSaveDemoQuestion(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingDemoId) return;
+    setSavingDemoQ(true);
+    try {
+      const payload = {
+        demoQuestion: editDemoQ.trim(),
+        demoOptionA: editOptA.trim(),
+        demoOptionB: editOptB.trim(),
+        demoOptionC: editOptC.trim(),
+        demoOptionD: editOptD.trim() || null,
+        demoCorrectIndex: Number(editCorrectIdx) || 0,
+      };
+      if (adminUser?.mode === 'LIVE' && adminUser.token) {
+        const res = await fetch(
+          `${API_BASE_URL}/admin/modules/${editingDemoId}/demo-question`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminUser.token}`,
+            },
+            body: JSON.stringify(payload),
+          }
+        );
+        if (!res.ok) throw new Error('Failed to save demo question');
+        await loadLiveBanksAndModules(adminUser.token);
+      } else {
+        setContentItems((prev) =>
+          prev.map((m) =>
+            m.id === editingDemoId
+              ? {
+                  ...m,
+                  demoQuestion: payload.demoQuestion || undefined,
+                  demoOptionA: payload.demoOptionA || undefined,
+                  demoOptionB: payload.demoOptionB || undefined,
+                  demoOptionC: payload.demoOptionC || undefined,
+                  demoOptionD: payload.demoOptionD || undefined,
+                  demoCorrectIndex: payload.demoCorrectIndex,
+                }
+              : m
+          )
+        );
+      }
+      setEditingDemoId(null);
+      setUploadStatus('Lesson Demo Question saved & published to Candidate App!');
+    } catch (err) {
+      setUploadStatus(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSavingDemoQ(false);
+    }
+  }
+
+  async function handleDeleteContent(id: string) {
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      await fetch(`${API_BASE_URL}/admin/modules/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminUser.token}` },
+      });
+    }
+    setContentItems((prev) => prev.filter((item) => item.id !== id));
+  }
+
+  async function handleAddMockQuestion(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mqText.trim()) return;
+    setMqStatus(null);
+    try {
+      if (adminUser?.mode === 'LIVE' && adminUser.token) {
+        const res = await fetch(`${API_BASE_URL}/admin/mock-questions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminUser.token}`,
+          },
+          body: JSON.stringify({
+            bankId: mqBankId,
+            category: mqCategory,
+            questionText: mqText.trim(),
+          }),
+        });
+        if (!res.ok) throw new Error('Failed to save question');
+        await loadLiveBanksAndModules(adminUser.token);
+      } else {
+        const bank = banks.find((b) => b.id === mqBankId) ?? banks[0];
+        setMockQuestions((prev) => [
+          ...prev,
+          {
+            id: `mq-${Date.now()}`,
+            bankId: bank.id,
+            bankName: bank.name,
+            category: mqCategory,
+            questionText: mqText.trim(),
+            sequenceOrder: prev.length + 1,
+          },
+        ]);
+      }
+      setMqText('');
+      setMqStatus('AI Interview Question added — Priya AI will ask this live!');
+    } catch (err) {
+      setMqStatus(err instanceof Error ? err.message : 'Save failed');
+    }
+  }
+
+  async function handleDeleteMockQuestion(id: string) {
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      await fetch(`${API_BASE_URL}/admin/mock-questions/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminUser.token}` },
+      });
+    }
+    setMockQuestions((prev) => prev.filter((q) => q.id !== id));
+  }
+
+  async function handleGroomingDecision(item: GroomingReviewItem, approve: boolean) {
+    const score = Number(groomingScores[item.id] ?? 88);
+    const remarks = approve
+      ? 'Dress code, posture & lighting approved.'
+      : 'Please re-upload in crisp formal banking attire.';
+
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/admin/reviews/grooming/${item.id}`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminUser.token}`,
+            },
+            body: JSON.stringify({
+              approve,
+              score: approve ? score : null,
+              remarks,
+            }),
+          }
+        );
+        if (res.ok) {
+          await loadLiveBanksAndModules(adminUser.token);
+          return;
+        }
+      } catch {
+        return;
+      }
+    }
+
+    setGroomingQueue((prev) =>
+      prev.map((g) =>
+        g.id === item.id
+          ? {
+              ...g,
+              status: approve ? 'APPROVED' : 'REJECTED',
+              score: approve ? score : undefined,
+              remarks,
+            }
+          : g
+      )
+    );
+    if (approve) {
+      setCandidates((prev) =>
+        prev.map((c) =>
+          c.id === item.candidateId
+            ? { ...c, groomingScore: score, currentStage: 'NISM' }
+            : c
+        )
+      );
+    }
+  }
+
+  async function handleNismDecision(item: NismReviewItem, approve: boolean) {
+    const verifiedScore = Number(nismScores[item.id] ?? item.claimedScore);
+    const remarks = approve
+      ? 'NISM scorecard verified.'
+      : 'Screenshot unclear — please re-upload.';
+
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/admin/reviews/nism/${item.id}`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminUser.token}`,
+            },
+            body: JSON.stringify({
+              approve,
+              score: approve ? verifiedScore : null,
+              remarks,
+            }),
+          }
+        );
+        if (res.ok) {
+          await loadLiveBanksAndModules(adminUser.token);
+          return;
+        }
+      } catch {
+        return;
+      }
+    }
+
+    setNismQueue((prev) =>
+      prev.map((n) =>
+        n.id === item.id
+          ? {
+              ...n,
+              status: approve ? 'APPROVED' : 'REJECTED',
+              verifiedScore: approve ? verifiedScore : undefined,
+              remarks,
+            }
+          : n
+      )
+    );
+
+    if (approve) {
+      setCandidates((prev) =>
+        prev.map((c) => {
+          if (c.id !== item.candidateId) return c;
+          const assess = c.assessmentScore ?? 85;
+          const mock = c.mockScore ?? 82;
+          const grooming = c.groomingScore ?? 88;
+          const overall = Number(
+            (
+              0.25 * assess +
+              0.3 * mock +
+              0.2 * grooming +
+              0.25 * verifiedScore
+            ).toFixed(1)
+          );
+          const ready = overall >= 70;
+          const bankCode =
+            banks.find((b) => b.id === c.bankId)?.code ?? 'HDFC';
+          return {
+            ...c,
+            nismScore: verifiedScore,
+            overallScore: overall,
+            currentStage: ready ? 'COMPLETED' : 'NISM',
+            readinessStatus: ready ? 'INTERVIEW_READY' : 'IN_PROGRESS',
+            certificateCode: ready
+              ? `FIC-${bankCode}-2026-${String(Math.floor(10000 + Math.random() * 89999))}`
+              : undefined,
+          };
+        })
+      );
+    }
+  }
+
+  if (!adminUser) {
+    return (
+      <div className="login-shell">
+        <div className="login-card stack">
+          <div className="row">
+            <Building2 size={30} color="#0b2545" />
+            <div>
+              <h2 style={{ fontSize: 20, color: '#0b2545' }}>
+                FIC Admin Website
+              </h2>
+              <p style={{ fontSize: 12.5, color: '#475569' }}>
+                Banking Training &amp; Recruitment Control Panel
+              </p>
+            </div>
+          </div>
+
+          <div className="stack" style={{ marginTop: 8 }}>
+            <label style={{ fontSize: 12.5, fontWeight: 600 }}>
+              Admin Login ID
+            </label>
+            <input
+              className="input"
+              value={loginId}
+              onChange={(e) => setLoginId(e.target.value)}
+            />
+            <label style={{ fontSize: 12.5, fontWeight: 600 }}>Password</label>
+            <input
+              className="input"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+
+          {loginError && (
+            <div
+              style={{
+                background: '#fee2e2',
+                color: '#b91c1c',
+                padding: '10px 12px',
+                borderRadius: 10,
+                fontSize: 12.5,
+              }}
+            >
+              {loginError}
+            </div>
+          )}
+
+          <button
+            className="btn btn-primary"
+            onClick={() => handleLogin(true)}
+          >
+            Sign In to FIC Admin Portal (Live Backend)
+          </button>
+          <button
+            className="btn btn-outline"
+            onClick={() => handleLogin(false)}
+          >
+            Offline Demo Preview (No Database Sync)
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="layout">
+      <aside className="sidebar">
+        <div className="brand">
+          <Building2 size={26} />
+          <div>
+            <h1>FIC Admin Portal</h1>
+            <span>{adminUser.mode} MODE • {adminUser.loginId}</span>
+          </div>
+        </div>
+
+        <button
+          className={`nav-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
+          onClick={() => setActiveTab('dashboard')}
+        >
+          <LayoutDashboard size={18} /> Overview Dashboard
+        </button>
+        <button
+          className={`nav-btn ${activeTab === 'candidates' ? 'active' : ''}`}
+          onClick={() => setActiveTab('candidates')}
+        >
+          <Users size={18} /> Candidates &amp; Onboarding
+        </button>
+        <button
+          className={`nav-btn ${activeTab === 'banks' ? 'active' : ''}`}
+          onClick={() => setActiveTab('banks')}
+        >
+          <Building2 size={18} /> Partner Banks
+        </button>
+        <button
+          className={`nav-btn ${activeTab === 'content' ? 'active' : ''}`}
+          onClick={() => setActiveTab('content')}
+        >
+          <BookOpen size={18} /> Training Videos &amp; PDFs
+        </button>
+        <button
+          className={`nav-btn ${activeTab === 'mock_videos' ? 'active' : ''}`}
+          onClick={() => setActiveTab('mock_videos')}
+        >
+          <Video size={18} /> AI Mock Interviews
+          {mockRecordings.length > 0 && (
+            <span className="badge">{mockRecordings.length}</span>
+          )}
+        </button>
+        <button
+          className={`nav-btn ${activeTab === 'grooming' ? 'active' : ''}`}
+          onClick={() => setActiveTab('grooming')}
+        >
+          <Video size={18} /> Grooming Reviews
+          {pendingGroomingCount > 0 && (
+            <span className="nav-badge">{pendingGroomingCount}</span>
+          )}
+        </button>
+        <button
+          className={`nav-btn ${activeTab === 'nism' ? 'active' : ''}`}
+          onClick={() => setActiveTab('nism')}
+        >
+          <FileCheck2 size={18} /> NISM Verification
+          {pendingNismCount > 0 && (
+            <span className="nav-badge">{pendingNismCount}</span>
+          )}
+        </button>
+
+        <div style={{ marginTop: 'auto' }}>
+          <button className="nav-btn" onClick={() => setAdminUser(null)}>
+            <LogOut size={18} /> Sign Out
+          </button>
+        </div>
+      </aside>
+
+      <main className="main">
+        {activeTab === 'dashboard' && (
+          <>
+            <div className="topbar">
+              <div>
+                <h2>Operations Dashboard</h2>
+                <p>
+                  Monitor candidate readiness across partner banks and pending
+                  verification queues.
+                </p>
+              </div>
+              <button
+                className="btn btn-primary"
+                onClick={() => setActiveTab('candidates')}
+              >
+                <Plus size={16} /> Onboard Candidate
+              </button>
+            </div>
+
+            <div className="kpi-grid">
+              <div className="card">
+                <div className="kpi-label">Total Candidates</div>
+                <div className="kpi-value">{candidates.length}</div>
+              </div>
+              <div className="card">
+                <div className="kpi-label">Interview Ready</div>
+                <div className="kpi-value" style={{ color: '#0d9488' }}>
+                  {interviewReadyCount}
+                </div>
+              </div>
+              <div className="card">
+                <div className="kpi-label">Pending Grooming Videos</div>
+                <div className="kpi-value" style={{ color: '#d97706' }}>
+                  {pendingGroomingCount}
+                </div>
+              </div>
+              <div className="card">
+                <div className="kpi-label">Pending NISM Verifications</div>
+                <div className="kpi-value" style={{ color: '#d97706' }}>
+                  {pendingNismCount}
+                </div>
+              </div>
+            </div>
+
+            <div className="card">
+              <h3 style={{ fontSize: 16, marginBottom: 4 }}>
+                Candidate Pipeline Summary
+              </h3>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Candidate</th>
+                    <th>Login ID</th>
+                    <th>Bank Track</th>
+                    <th>Current Stage</th>
+                    <th>Overall Score</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {candidates.map((c) => (
+                    <tr key={c.id}>
+                      <td style={{ fontWeight: 600 }}>{c.fullName}</td>
+                      <td>{c.loginId}</td>
+                      <td>{c.bankName}</td>
+                      <td>{c.currentStage}</td>
+                      <td>
+                        {c.overallScore != null ? `${c.overallScore}%` : '—'}
+                      </td>
+                      <td>
+                        <span
+                          className={`pill ${
+                            c.readinessStatus === 'INTERVIEW_READY'
+                              ? 'pill-ready'
+                              : 'pill-progress'
+                          }`}
+                        >
+                          {c.readinessStatus === 'INTERVIEW_READY'
+                            ? 'INTERVIEW READY'
+                            : 'IN TRAINING'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'candidates' && (
+          <>
+            <div className="topbar">
+              <div>
+                <h2>Candidate Onboarding &amp; Directory</h2>
+                <p>
+                  Select a target bank (e.g. HDFC Bank) and generate candidate
+                  Login ID &amp; Password.
+                </p>
+              </div>
+            </div>
+
+            <div className="card" style={{ marginBottom: 20 }}>
+              <h3 style={{ fontSize: 16 }}>Create New Candidate</h3>
+              <form onSubmit={handleOnboardCandidate}>
+                <div className="form-grid">
+                  <select
+                    className="select"
+                    value={newBankId}
+                    onChange={(e) => setNewBankId(e.target.value)}
+                  >
+                    {banks.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} ({b.code})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className="input"
+                    placeholder="Candidate Full Name *"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    required
+                  />
+                  <input
+                    className="input"
+                    placeholder="Email Address"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                  />
+                  <input
+                    className="input"
+                    placeholder="Phone Number"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                  />
+                </div>
+                <div style={{ marginTop: 14 }}>
+                  <button type="submit" className="btn btn-primary">
+                    <Plus size={16} /> Create Login ID &amp; Onboard
+                  </button>
+                </div>
+              </form>
+
+              {generatedCreds && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: '12px 14px',
+                    background: '#ccfbf1',
+                    color: '#0f766e',
+                    borderRadius: 10,
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  {generatedCreds}
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <h3 style={{ fontSize: 16 }}>All Candidates</h3>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Login ID</th>
+                    <th>Bank</th>
+                    <th>Stage</th>
+                    <th>Overall</th>
+                    <th>Certificate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {candidates.map((c) => (
+                    <tr key={c.id}>
+                      <td style={{ fontWeight: 600 }}>{c.fullName}</td>
+                      <td>{c.loginId}</td>
+                      <td>{c.bankName}</td>
+                      <td>{c.currentStage}</td>
+                      <td>
+                        {c.overallScore != null ? `${c.overallScore}%` : '—'}
+                      </td>
+                      <td>
+                        {c.certificateCode ? (
+                          <span className="pill pill-ready">
+                            <Award
+                              size={12}
+                              style={{ verticalAlign: 'middle', marginRight: 4 }}
+                            />
+                            {c.certificateCode}
+                          </span>
+                        ) : (
+                          'Pending'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'banks' && (
+          <>
+            <div className="topbar">
+              <div>
+                <h2>Partner Banks &amp; Training Tracks</h2>
+                <p>Configure bank-specific preparation and recruitment programs.</p>
+              </div>
+            </div>
+
+            <div className="card" style={{ marginBottom: 20 }}>
+              <h3 style={{ fontSize: 16 }}>Add Partner Bank</h3>
+              <form onSubmit={handleAddBank}>
+                <div className="form-grid">
+                  <input
+                    className="input"
+                    placeholder="Bank Name (e.g. Kotak Mahindra Bank)"
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                    required
+                  />
+                  <input
+                    className="input"
+                    placeholder="Short Code (e.g. KOTAK)"
+                    value={bankCode}
+                    onChange={(e) => setBankCode(e.target.value)}
+                    required
+                  />
+                  <input
+                    className="input"
+                    placeholder="Role Title (e.g. Relationship Manager)"
+                    value={bankRole}
+                    onChange={(e) => setBankRole(e.target.value)}
+                  />
+                </div>
+                <div style={{ marginTop: 14 }}>
+                  <button type="submit" className="btn btn-primary">
+                    <Plus size={16} /> Add Bank Track
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="kpi-grid">
+              {banks.map((b) => (
+                <div className="card stack" key={b.id}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <strong>{b.name}</strong>
+                    <span className="pill pill-progress">{b.code}</span>
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: '#134074' }}>
+                    {b.roleTitle}
+                  </div>
+                  <p style={{ fontSize: 12.5, color: '#475569' }}>
+                    {b.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {activeTab === 'content' && (
+          <>
+            <div className="topbar">
+              <div>
+                <h2>Training Videos &amp; PDF Materials</h2>
+                <p>
+                  Upload Day 1 &amp; Day 2 Video Lectures (MP4 / S3) and PDF Study
+                  Notes for each partner bank.
+                </p>
+              </div>
+            </div>
+
+            <div className="card" style={{ marginBottom: 20 }}>
+              <h3 style={{ fontSize: 16, marginBottom: 4 }}>
+                Upload Training Video or PDF Study Guide
+              </h3>
+              <p style={{ fontSize: 12.5, color: '#475569', marginBottom: 14 }}>
+                Select a partner bank, pick the day, choose an MP4 or PDF file
+                from your computer, and publish directly to the Candidate Mobile
+                App.
+              </p>
+              <form onSubmit={handleAddContent}>
+                <div className="form-grid">
+                  <div>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        marginBottom: 5,
+                      }}
+                    >
+                      1. Partner Bank
+                    </label>
+                    <select
+                      className="select"
+                      value={modBankId}
+                      onChange={(e) => setModBankId(e.target.value)}
+                    >
+                      {banks.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        marginBottom: 5,
+                      }}
+                    >
+                      2. Target Section
+                    </label>
+                    <select
+                      className="select"
+                      value={modCategory}
+                      onChange={(e) =>
+                        setModCategory(
+                          e.target.value as
+                            | 'BANK_PREP'
+                            | 'SELF_INTRO_GUIDE'
+                            | 'GROOMING_GUIDE'
+                            | 'NISM_MATERIAL'
+                        )
+                      }
+                    >
+                      <option value="BANK_PREP">Day 1–2 Bank Preparation</option>
+                      <option value="SELF_INTRO_GUIDE">
+                        Self Introduction Guide (How to Introduce)
+                      </option>
+                      <option value="GROOMING_GUIDE">
+                        Grooming &amp; Dress Code Guide
+                      </option>
+                      <option value="NISM_MATERIAL">NISM Study Material</option>
+                    </select>
+                  </div>
+                  {modCategory === 'BANK_PREP' && (
+                    <div>
+                      <label
+                        style={{
+                          display: 'block',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          marginBottom: 5,
+                        }}
+                      >
+                        Training Day
+                      </label>
+                      <select
+                        className="select"
+                        value={modDay}
+                        onChange={(e) => setModDay(e.target.value)}
+                      >
+                        <option value="1">Day 1 — Foundations</option>
+                        <option value="2">Day 2 — Sales &amp; Ops</option>
+                      </select>
+                    </div>
+                  )}
+                  <div>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        marginBottom: 5,
+                      }}
+                    >
+                      3. Material Type
+                    </label>
+                    <select
+                      className="select"
+                      value={modType}
+                      onChange={(e) =>
+                        setModType(e.target.value as 'VIDEO' | 'PDF')
+                      }
+                    >
+                      <option value="VIDEO">Video Lecture (.mp4)</option>
+                      <option value="PDF">PDF Study Material (.pdf)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        marginBottom: 5,
+                      }}
+                    >
+                      4. Lesson Title *
+                    </label>
+                    <input
+                      className="input"
+                      placeholder="e.g. HDFC Savings & KYC Basics"
+                      value={modTitle}
+                      onChange={(e) => setModTitle(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Friendly File Upload Box */}
+                <label
+                  style={{
+                    marginTop: 14,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    padding: '18px 20px',
+                    borderRadius: 12,
+                    border: '2px dashed #94a3b8',
+                    background: '#f8fafc',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <UploadCloud size={28} color="#1d63dc" />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>
+                      {selectedFile
+                        ? `Selected: ${selectedFile.name} (${(
+                            selectedFile.size /
+                            (1024 * 1024)
+                          ).toFixed(2)} MB)`
+                        : `Click to choose ${
+                            modType === 'VIDEO' ? 'MP4 Video' : 'PDF Document'
+                          } from your computer`}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                      Supported: {modType === 'VIDEO' ? 'MP4 / WebM up to 150 MB' : 'PDF up to 50 MB'}
+                    </div>
+                  </div>
+                  <input
+                    type="file"
+                    accept={modType === 'VIDEO' ? 'video/mp4,video/webm' : 'application/pdf'}
+                    style={{ display: 'none' }}
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+
+                {modCategory === 'BANK_PREP' && (
+                  <div
+                    style={{
+                      marginTop: 16,
+                      padding: 16,
+                      borderRadius: 12,
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: 13.5,
+                        color: '#0f172a',
+                        marginBottom: 4,
+                      }}
+                    >
+                      5. Lesson Demo Question (Quick Knowledge Check — Candidate Must Answer Correctly)
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
+                      Add the post-lesson quiz question here. Only this Admin question will show after the lesson in the Candidate App.
+                    </div>
+                    <input
+                      className="input"
+                      style={{ width: '100%', marginBottom: 10 }}
+                      placeholder="Question (e.g. What is the full form of KYC in banking?)"
+                      value={modDemoQ}
+                      onChange={(e) => setModDemoQ(e.target.value)}
+                    />
+                    <div className="form-grid">
+                      <input
+                        className="input"
+                        placeholder="Option A *"
+                        value={modOptA}
+                        onChange={(e) => setModOptA(e.target.value)}
+                      />
+                      <input
+                        className="input"
+                        placeholder="Option B *"
+                        value={modOptB}
+                        onChange={(e) => setModOptB(e.target.value)}
+                      />
+                      <input
+                        className="input"
+                        placeholder="Option C *"
+                        value={modOptC}
+                        onChange={(e) => setModOptC(e.target.value)}
+                      />
+                      <input
+                        className="input"
+                        placeholder="Option D (Optional)"
+                        value={modOptD}
+                        onChange={(e) => setModOptD(e.target.value)}
+                      />
+                      <div>
+                        <label
+                          style={{
+                            display: 'block',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            marginBottom: 4,
+                          }}
+                        >
+                          Correct Answer
+                        </label>
+                        <select
+                          className="select"
+                          value={modCorrectIdx}
+                          onChange={(e) => setModCorrectIdx(e.target.value)}
+                        >
+                          <option value="0">Option A</option>
+                          <option value="1">Option B</option>
+                          <option value="2">Option C</option>
+                          <option value="3">Option D</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {uploadStatus && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      background: '#ccfbf1',
+                      color: '#0f766e',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {uploadStatus}
+                  </div>
+                )}
+
+                <div style={{ marginTop: 14 }}>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={isUploadingFile}
+                  >
+                    <UploadCloud size={16} />{' '}
+                    {isUploadingFile
+                      ? 'Uploading...'
+                      : 'Upload & Publish to Candidate App'}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {editingDemoId && (
+              <div
+                className="card"
+                style={{
+                  marginBottom: 20,
+                  border: '2px solid #2563eb',
+                  background: '#eff6ff',
+                }}
+              >
+                <h3 style={{ fontSize: 15.5, marginBottom: 4 }}>
+                  Add / Edit Lesson Demo Question
+                </h3>
+                <p style={{ fontSize: 12, color: '#475569', marginBottom: 12 }}>
+                  Candidates must select the correct option below before completing this lesson.
+                </p>
+                <form onSubmit={handleSaveDemoQuestion}>
+                  <input
+                    className="input"
+                    style={{ width: '100%', marginBottom: 10 }}
+                    placeholder="Demo Question *"
+                    value={editDemoQ}
+                    onChange={(e) => setEditDemoQ(e.target.value)}
+                    required
+                  />
+                  <div className="form-grid">
+                    <input
+                      className="input"
+                      placeholder="Option A *"
+                      value={editOptA}
+                      onChange={(e) => setEditOptA(e.target.value)}
+                      required
+                    />
+                    <input
+                      className="input"
+                      placeholder="Option B *"
+                      value={editOptB}
+                      onChange={(e) => setEditOptB(e.target.value)}
+                      required
+                    />
+                    <input
+                      className="input"
+                      placeholder="Option C *"
+                      value={editOptC}
+                      onChange={(e) => setEditOptC(e.target.value)}
+                      required
+                    />
+                    <input
+                      className="input"
+                      placeholder="Option D (Optional)"
+                      value={editOptD}
+                      onChange={(e) => setEditOptD(e.target.value)}
+                    />
+                    <div>
+                      <label
+                        style={{
+                          display: 'block',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          marginBottom: 4,
+                        }}
+                      >
+                        Correct Answer
+                      </label>
+                      <select
+                        className="select"
+                        value={editCorrectIdx}
+                        onChange={(e) => setEditCorrectIdx(e.target.value)}
+                      >
+                        <option value="0">Option A</option>
+                        <option value="1">Option B</option>
+                        <option value="2">Option C</option>
+                        <option value="3">Option D</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="row" style={{ marginTop: 12, gap: 10 }}>
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={savingDemoQ}
+                    >
+                      {savingDemoQ ? 'Saving...' : 'Save Demo Question'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => setEditingDemoId(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            <div className="card">
+              <h3 style={{ fontSize: 16 }}>Published Bank Training Content</h3>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Bank</th>
+                    <th>Section</th>
+                    <th>Type</th>
+                    <th>Lesson Title</th>
+                    <th>Demo Q</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contentItems.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.bankName}</td>
+                      <td>
+                        {item.category === 'BANK_PREP'
+                          ? `Day ${item.dayNumber} Prep`
+                          : item.category === 'SELF_INTRO_GUIDE'
+                          ? 'Self Intro Guide'
+                          : item.category === 'GROOMING_GUIDE'
+                          ? 'Grooming Guide'
+                          : 'NISM Material'}
+                      </td>
+                      <td>
+                        <span
+                          className={`pill ${
+                            item.contentType === 'VIDEO'
+                              ? 'pill-progress'
+                              : 'pill-ready'
+                          }`}
+                        >
+                          {item.contentType}
+                        </span>
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{item.title}</td>
+                      <td>
+                        {item.category === 'BANK_PREP' ? (
+                          <span
+                            className={`pill ${
+                              item.demoQuestion ? 'pill-ready' : 'pill-pending'
+                            }`}
+                          >
+                            {item.demoQuestion ? 'Ready' : 'Not Set'}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td>
+                        <div className="row">
+                          {item.category === 'BANK_PREP' && (
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              style={{ padding: '6px 10px' }}
+                              onClick={() => startEditDemoQuestion(item)}
+                            >
+                              {item.demoQuestion ? 'Edit Q' : '+ Demo Q'}
+                            </button>
+                          )}
+                          <a
+                            href={item.mediaUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-outline"
+                            style={{ padding: '6px 10px', textDecoration: 'none' }}
+                          >
+                            <ExternalLink size={14} /> Preview
+                          </a>
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            style={{ padding: '6px 10px' }}
+                            onClick={() => handleDeleteContent(item.id)}
+                          >
+                            <Trash2 size={14} /> Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'grooming' && (
+          <>
+            <div className="topbar">
+              <div>
+                <h2>Grooming Video Review Queue</h2>
+                <p>
+                  Verify formal dress-code videos uploaded to AWS S3 before
+                  unlocking NISM stage.
+                </p>
+              </div>
+            </div>
+
+            <div className="stack">
+              {groomingQueue.map((item) => (
+                <div className="card stack" key={item.id}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <div>
+                      <strong>{item.candidateName}</strong> ({item.loginId}) •{' '}
+                      {item.bankName}
+                      <div style={{ fontSize: 12.5, color: '#475569' }}>
+                        S3 Key: {item.videoS3Key} • Submitted {item.submittedAt}
+                      </div>
+                    </div>
+                    <span
+                      className={`pill ${
+                        item.status === 'APPROVED'
+                          ? 'pill-ready'
+                          : item.status === 'REJECTED'
+                          ? 'pill-rejected'
+                          : 'pill-pending'
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                  </div>
+
+                  {item.status === 'PENDING' && (
+                    <div className="row">
+                      <input
+                        className="input"
+                        style={{ maxWidth: 160 }}
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={groomingScores[item.id] ?? '88'}
+                        onChange={(e) =>
+                          setGroomingScores((prev) => ({
+                            ...prev,
+                            [item.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Score %"
+                      />
+                      <button
+                        className="btn btn-success"
+                        onClick={() => handleGroomingDecision(item, true)}
+                      >
+                        <CheckCircle2 size={16} /> Approve &amp; Unlock NISM
+                      </button>
+                      <button
+                        className="btn btn-danger"
+                        onClick={() => handleGroomingDecision(item, false)}
+                      >
+                        <XCircle size={16} /> Reject (Request Re-upload)
+                      </button>
+                    </div>
+                  )}
+
+                  {item.remarks && (
+                    <div style={{ fontSize: 13, color: '#475569' }}>
+                      Remarks: {item.remarks}{' '}
+                      {item.score != null ? `(${item.score}%)` : ''}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {activeTab === 'nism' && (
+          <>
+            <div className="topbar">
+              <div>
+                <h2>NISM Result Verification Queue</h2>
+                <p>
+                  Verify NISM exam result screenshots to calculate Overall Score,
+                  mark Interview Ready, and generate FIC Certificates.
+                </p>
+              </div>
+            </div>
+
+            <div className="stack">
+              {nismQueue.map((item) => (
+                <div className="card stack" key={item.id}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <div>
+                      <strong>{item.candidateName}</strong> ({item.loginId}) •{' '}
+                      {item.bankName}
+                      <div style={{ fontSize: 12.5, color: '#475569' }}>
+                        Cert No: {item.certificateNo} • Claimed Score:{' '}
+                        {item.claimedScore}% • S3: {item.screenshotS3Key}
+                      </div>
+                    </div>
+                    <span
+                      className={`pill ${
+                        item.status === 'APPROVED'
+                          ? 'pill-ready'
+                          : item.status === 'REJECTED'
+                          ? 'pill-rejected'
+                          : 'pill-pending'
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                  </div>
+
+                  {item.status === 'PENDING' && (
+                    <div className="row">
+                      <input
+                        className="input"
+                        style={{ maxWidth: 160 }}
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={nismScores[item.id] ?? String(item.claimedScore)}
+                        onChange={(e) =>
+                          setNismScores((prev) => ({
+                            ...prev,
+                            [item.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Verified Score %"
+                      />
+                      <button
+                        className="btn btn-success"
+                        onClick={() => handleNismDecision(item, true)}
+                      >
+                        <CheckCircle2 size={16} /> Verify &amp; Calculate Final
+                        Score
+                      </button>
+                      <button
+                        className="btn btn-danger"
+                        onClick={() => handleNismDecision(item, false)}
+                      >
+                        <XCircle size={16} /> Reject
+                      </button>
+                    </div>
+                  )}
+
+                  {item.remarks && (
+                    <div style={{ fontSize: 13, color: '#475569' }}>
+                      Remarks: {item.remarks}{' '}
+                      {item.verifiedScore != null
+                        ? `(Verified: ${item.verifiedScore}%)`
+                        : ''}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {activeTab === 'mock_videos' && (
+          <>
+            <div className="topbar">
+              <div>
+                <h2>AI Mock Interview Questions &amp; Candidate Videos</h2>
+                <p>
+                  Upload the exact questions the AI HR Panel asks each bank&apos;s
+                  candidates, and watch their recorded live interview videos.
+                </p>
+              </div>
+              {adminUser.mode === 'LIVE' && adminUser.token && (
+                <button
+                  className="btn btn-outline"
+                  onClick={() => loadLiveBanksAndModules(adminUser.token!)}
+                >
+                  Refresh
+                </button>
+              )}
+            </div>
+
+            {/* Admin AI Interview Question Bank */}
+            <div className="card" style={{ marginBottom: 20 }}>
+              <h3 style={{ fontSize: 16, marginBottom: 4 }}>
+                Upload AI Mock Interview Questions (Asked by AI Voice Panel)
+              </h3>
+              <p style={{ fontSize: 12.5, color: '#475569', marginBottom: 14 }}>
+                Add questions for a Partner Bank below. During the Live AI Mock
+                Interview, Priya AI will ask ONLY these Admin questions in order
+                and evaluate the candidate&apos;s spoken answers.
+              </p>
+              <form onSubmit={handleAddMockQuestion}>
+                <div className="form-grid" style={{ marginBottom: 10 }}>
+                  <div>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        marginBottom: 4,
+                      }}
+                    >
+                      1. Partner Bank
+                    </label>
+                    <select
+                      className="select"
+                      value={mqBankId}
+                      onChange={(e) => setMqBankId(e.target.value)}
+                    >
+                      {banks.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        marginBottom: 4,
+                      }}
+                    >
+                      2. Question Category
+                    </label>
+                    <select
+                      className="select"
+                      value={mqCategory}
+                      onChange={(e) => setMqCategory(e.target.value)}
+                    >
+                      <option value="Self Introduction">Self Introduction</option>
+                      <option value="Banking Domain">Banking Domain</option>
+                      <option value="Sales & Customer Handling">
+                        Sales &amp; Customer Handling
+                      </option>
+                      <option value="Compliance & KYC">Compliance &amp; KYC</option>
+                      <option value="HR & Behavioral">HR &amp; Behavioral</option>
+                    </select>
+                  </div>
+                </div>
+                <input
+                  className="input"
+                  style={{ width: '100%', marginBottom: 10 }}
+                  placeholder="Enter exact interview question (e.g. Why do you want to join HDFC Bank as a Relationship Officer?)"
+                  value={mqText}
+                  onChange={(e) => setMqText(e.target.value)}
+                  required
+                />
+                {mqStatus && (
+                  <div
+                    style={{
+                      marginBottom: 10,
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: '#ccfbf1',
+                      color: '#0f766e',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {mqStatus}
+                  </div>
+                )}
+                <button type="submit" className="btn btn-primary">
+                  <Plus size={16} /> Add Question to AI Interviewer
+                </button>
+              </form>
+
+              {mockQuestions.length > 0 && (
+                <table className="table" style={{ marginTop: 16 }}>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Bank</th>
+                      <th>Category</th>
+                      <th>Question Asked by AI</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mockQuestions.map((q, idx) => (
+                      <tr key={q.id}>
+                        <td>Q{idx + 1}</td>
+                        <td>{q.bankName}</td>
+                        <td>
+                          <span className="pill pill-progress">
+                            {q.category}
+                          </span>
+                        </td>
+                        <td style={{ fontWeight: 500 }}>{q.questionText}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            style={{ padding: '5px 10px' }}
+                            onClick={() => handleDeleteMockQuestion(q.id)}
+                          >
+                            <Trash2 size={14} /> Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <h3 style={{ fontSize: 16, marginBottom: 12 }}>
+              Candidate Recorded Interview Videos ({mockRecordings.length})
+            </h3>
+
+            {mockRecordings.length === 0 ? (
+              <div className="card" style={{ textAlign: 'center', padding: 36 }}>
+                <Video
+                  size={36}
+                  color="#64748b"
+                  style={{ marginBottom: 10 }}
+                />
+                <h3 style={{ fontSize: 16, marginBottom: 6 }}>
+                  No Mock Interview Recordings Yet
+                </h3>
+                <p style={{ fontSize: 13, color: '#64748b' }}>
+                  When a candidate completes their Live AI Mock Interview in the
+                  Candidate App, their recorded video &amp; AI scorecard will
+                  automatically appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="stack">
+                {mockRecordings.map((item) => (
+                  <div className="card stack" key={item.id}>
+                    <div
+                      className="row"
+                      style={{
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: 10,
+                      }}
+                    >
+                      <div>
+                        <strong>{item.candidateName}</strong> ({item.loginId}) •{' '}
+                        {item.bankName}
+                        <div style={{ fontSize: 12.5, color: '#475569' }}>
+                          {item.completedAt
+                            ? new Date(item.completedAt).toLocaleString()
+                            : ''}{' '}
+                          • Engine: {item.evaluationMode}
+                        </div>
+                      </div>
+                      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        <span
+                          className={`pill ${
+                            item.passed ? 'pill-ready' : 'pill-rejected'
+                          }`}
+                        >
+                          Overall {item.overallScore.toFixed(1)}% •{' '}
+                          {item.passed ? 'PASSED' : 'RETRY'}
+                        </span>
+                        <span className="pill pill-progress">
+                          Comm {item.communicationScore.toFixed(0)}%
+                        </span>
+                        <span className="pill pill-progress">
+                          Domain {item.domainScore.toFixed(0)}%
+                        </span>
+                        <span className="pill pill-progress">
+                          Conf {item.confidenceScore.toFixed(0)}%
+                        </span>
+                      </div>
+                    </div>
+
+                    {item.recordingUrl ? (
+                      <div
+                        style={{
+                          background: '#0f172a',
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                          maxWidth: 640,
+                        }}
+                      >
+                        <video
+                          controls
+                          preload="metadata"
+                          src={item.recordingUrl}
+                          style={{
+                            width: '100%',
+                            maxHeight: 360,
+                            display: 'block',
+                          }}
+                        />
+                        <div
+                          className="row"
+                          style={{
+                            padding: '8px 12px',
+                            justifyContent: 'space-between',
+                            background: '#1e293b',
+                          }}
+                        >
+                          <span style={{ fontSize: 12, color: '#cbd5e1' }}>
+                            Recorded Live Camera Interview
+                          </span>
+                          <a
+                            href={item.recordingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-outline"
+                            style={{
+                              padding: '4px 10px',
+                              fontSize: 12,
+                              background: '#fff',
+                              textDecoration: 'none',
+                            }}
+                          >
+                            <ExternalLink size={13} /> Open / Download Video
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        style={{
+                          padding: '10px 14px',
+                          borderRadius: 10,
+                          background: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          fontSize: 12.5,
+                          color: '#64748b',
+                        }}
+                      >
+                        No video file was attached to this older attempt (new
+                        interviews automatically record and upload video).
+                      </div>
+                    )}
+
+                    {item.feedback && (
+                      <div style={{ fontSize: 13, color: '#334155' }}>
+                        <strong>AI Feedback:</strong> {item.feedback}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

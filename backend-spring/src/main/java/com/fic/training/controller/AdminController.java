@@ -1,0 +1,332 @@
+package com.fic.training.controller;
+
+import com.fic.training.entity.*;
+import com.fic.training.model.Enums.ReviewStatus;
+import com.fic.training.repository.*;
+import com.fic.training.service.CandidateWorkflowService;
+import com.fic.training.service.CloudinaryStorageService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+@RestController
+@RequestMapping("/api/v1/admin")
+public class AdminController {
+
+    private final BankRepository bankRepo;
+    private final TrainingModuleRepository moduleRepo;
+    private final CandidateProfileRepository candidateRepo;
+    private final GroomingSubmissionRepository groomingRepo;
+    private final NismSubmissionRepository nismRepo;
+    private final MockInterviewRepository mockInterviewRepo;
+    private final MockInterviewQuestionRepository mockQuestionRepo;
+    private final CandidateWorkflowService workflowService;
+    private final CloudinaryStorageService cloudinaryStorageService;
+
+    public AdminController(
+            BankRepository bankRepo,
+            TrainingModuleRepository moduleRepo,
+            CandidateProfileRepository candidateRepo,
+            GroomingSubmissionRepository groomingRepo,
+            NismSubmissionRepository nismRepo,
+            MockInterviewRepository mockInterviewRepo,
+            MockInterviewQuestionRepository mockQuestionRepo,
+            CandidateWorkflowService workflowService,
+            CloudinaryStorageService cloudinaryStorageService) {
+        this.bankRepo = bankRepo;
+        this.moduleRepo = moduleRepo;
+        this.candidateRepo = candidateRepo;
+        this.groomingRepo = groomingRepo;
+        this.nismRepo = nismRepo;
+        this.mockInterviewRepo = mockInterviewRepo;
+        this.mockQuestionRepo = mockQuestionRepo;
+        this.workflowService = workflowService;
+        this.cloudinaryStorageService = cloudinaryStorageService;
+    }
+
+    public record CreateBankRequest(
+            @NotBlank String name,
+            @NotBlank String code,
+            @NotBlank String roleTitle,
+            String description) {}
+
+    public record OnboardCandidateRequest(
+            @NotBlank String loginId,
+            @NotBlank String password,
+            @NotBlank String fullName,
+            String email,
+            String phone,
+            @NotNull UUID bankId) {}
+
+    public record ReviewDecisionRequest(
+            boolean approve,
+            Double score,
+            String remarks) {}
+
+    public record CreateModuleRequest(
+            @NotNull UUID bankId,
+            @NotBlank String category,
+            int dayNumber,
+            @NotBlank String title,
+            @NotBlank String contentType,
+            @NotBlank String s3Key,
+            int sequenceOrder,
+            String demoQuestion,
+            String demoOptionA,
+            String demoOptionB,
+            String demoOptionC,
+            String demoOptionD,
+            Integer demoCorrectIndex) {}
+
+    public record DemoQuestionRequest(
+            String demoQuestion,
+            String demoOptionA,
+            String demoOptionB,
+            String demoOptionC,
+            String demoOptionD,
+            Integer demoCorrectIndex) {}
+
+    @GetMapping("/banks")
+    public List<Bank> listBanks() {
+        return bankRepo.findAll();
+    }
+
+    @PostMapping("/banks")
+    public Bank createBank(@Valid @RequestBody CreateBankRequest req) {
+        Bank bank = new Bank();
+        bank.setName(req.name().trim());
+        bank.setCode(req.code().trim().toUpperCase());
+        bank.setRoleTitle(req.roleTitle().trim());
+        bank.setDescription(req.description());
+        return bankRepo.save(bank);
+    }
+
+    @GetMapping("/candidates")
+    public List<CandidateProfile> listCandidates() {
+        return candidateRepo.findAll();
+    }
+
+    @PostMapping("/candidates")
+    public CandidateProfile onboardCandidate(@Valid @RequestBody OnboardCandidateRequest req) {
+        return workflowService.onboardCandidate(
+                req.loginId(), req.password(), req.fullName(), req.email(), req.phone(), req.bankId());
+    }
+
+    public record CreateMockQuestionRequest(
+            @NotNull UUID bankId,
+            String category,
+            @NotBlank String questionText,
+            Integer sequenceOrder) {}
+
+    @GetMapping("/mock-interviews")
+    public List<MockInterview> listMockInterviews() {
+        return mockInterviewRepo.findAllByOrderByCompletedAtDesc();
+    }
+
+    @GetMapping("/mock-questions")
+    public List<MockInterviewQuestion> listMockQuestions(@RequestParam(required = false) UUID bankId) {
+        if (bankId != null) {
+            return mockQuestionRepo.findByBankIdOrderBySequenceOrderAscCreatedAtAsc(bankId);
+        }
+        return mockQuestionRepo.findAllByOrderBySequenceOrderAscCreatedAtAsc();
+    }
+
+    @PostMapping("/mock-questions")
+    public MockInterviewQuestion createMockQuestion(@Valid @RequestBody CreateMockQuestionRequest req) {
+        Bank bank = bankRepo.findById(req.bankId())
+                .orElseThrow(() -> new IllegalArgumentException("Bank not found"));
+        MockInterviewQuestion q = new MockInterviewQuestion();
+        q.setBank(bank);
+        q.setCategory(req.category() == null || req.category().trim().isEmpty()
+                ? "Banking & HR"
+                : req.category().trim());
+        q.setQuestionText(req.questionText().trim());
+        int nextOrder = req.sequenceOrder() != null && req.sequenceOrder() > 0
+                ? req.sequenceOrder()
+                : mockQuestionRepo.findByBankIdOrderBySequenceOrderAscCreatedAtAsc(bank.getId()).size() + 1;
+        q.setSequenceOrder(nextOrder);
+        return mockQuestionRepo.save(q);
+    }
+
+    @DeleteMapping("/mock-questions/{id}")
+    public void deleteMockQuestion(@PathVariable UUID id) {
+        mockQuestionRepo.deleteById(id);
+    }
+
+    @GetMapping("/reviews/grooming")
+    public List<GroomingSubmission> listPendingGrooming(
+            @RequestParam(defaultValue = "PENDING") ReviewStatus status) {
+        return groomingRepo.findByReviewStatusOrderBySubmittedAtAsc(status);
+    }
+
+    @PatchMapping("/reviews/grooming/{id}")
+    public GroomingSubmission reviewGrooming(
+            @PathVariable UUID id,
+            @RequestBody ReviewDecisionRequest req) {
+        return workflowService.reviewGrooming(id, req.approve(), req.score(), req.remarks());
+    }
+
+    @GetMapping("/reviews/nism")
+    public List<NismSubmission> listPendingNism(
+            @RequestParam(defaultValue = "PENDING") ReviewStatus status) {
+        return nismRepo.findByVerificationStatusOrderBySubmittedAtAsc(status);
+    }
+
+    @PatchMapping("/reviews/nism/{id}")
+    public NismSubmission verifyNism(
+            @PathVariable UUID id,
+            @RequestBody ReviewDecisionRequest req) {
+        return workflowService.verifyNismResult(id, req.approve(), req.score(), req.remarks());
+    }
+
+    @GetMapping("/modules")
+    public List<TrainingModule> listModules(@RequestParam(required = false) UUID bankId) {
+        if (bankId != null) {
+            return moduleRepo.findByBankIdOrderByDayNumberAscSequenceOrderAsc(bankId);
+        }
+        return moduleRepo.findAll();
+    }
+
+    @PostMapping("/modules")
+    public TrainingModule createModule(@Valid @RequestBody CreateModuleRequest req) {
+        Bank bank = bankRepo.findById(req.bankId())
+                .orElseThrow(() -> new IllegalArgumentException("Bank not found"));
+        TrainingModule m = new TrainingModule();
+        m.setBank(bank);
+        m.setCategory(req.category().trim().toUpperCase());
+        m.setDayNumber(Math.max(1, req.dayNumber()));
+        m.setTitle(req.title().trim());
+        m.setContentType(req.contentType().trim().toUpperCase());
+        m.setS3Key(req.s3Key().trim());
+        m.setSequenceOrder(Math.max(1, req.sequenceOrder()));
+        applyDemoQuestion(
+                m,
+                req.demoQuestion(),
+                req.demoOptionA(),
+                req.demoOptionB(),
+                req.demoOptionC(),
+                req.demoOptionD(),
+                req.demoCorrectIndex());
+        return moduleRepo.save(m);
+    }
+
+    @PostMapping(value = "/modules/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public TrainingModule uploadModuleFile(
+            @RequestParam UUID bankId,
+            @RequestParam(defaultValue = "BANK_PREP") String category,
+            @RequestParam(defaultValue = "1") int dayNumber,
+            @RequestParam String title,
+            @RequestParam String contentType,
+            @RequestParam(required = false) String demoQuestion,
+            @RequestParam(required = false) String demoOptionA,
+            @RequestParam(required = false) String demoOptionB,
+            @RequestParam(required = false) String demoOptionC,
+            @RequestParam(required = false) String demoOptionD,
+            @RequestParam(required = false) Integer demoCorrectIndex,
+            @RequestParam("file") MultipartFile file) {
+        Bank bank = bankRepo.findById(bankId)
+                .orElseThrow(() -> new IllegalArgumentException("Bank not found"));
+        try {
+            String mediaUrl = null;
+            if (cloudinaryStorageService.isConfigured()) {
+                try {
+                    String folder = "fic-training/banks/" + bank.getCode().toLowerCase() + "/"
+                            + category.trim().toLowerCase();
+                    mediaUrl = cloudinaryStorageService.uploadFile(file, folder, contentType);
+                } catch (Exception cloudEx) {
+                    // Graceful fallback to persistent local Docker volume if Cloudinary rejects permission
+                    mediaUrl = null;
+                }
+            }
+            if (mediaUrl == null) {
+                Files.createDirectories(PublicMediaController.UPLOAD_ROOT);
+                String original = file.getOriginalFilename() == null ? "material" : file.getOriginalFilename();
+                String safeName = UUID.randomUUID().toString().substring(0, 8) + "_"
+                        + original.replaceAll("[^a-zA-Z0-9._-]", "_");
+                Path dest = PublicMediaController.UPLOAD_ROOT.resolve(safeName).normalize();
+                Files.copy(file.getInputStream(), dest, StandardCopyOption.REPLACE_EXISTING);
+                mediaUrl = "/api/v1/public/media/" + safeName;
+            }
+
+            TrainingModule m = new TrainingModule();
+            m.setBank(bank);
+            m.setCategory(category.trim().toUpperCase());
+            m.setDayNumber(Math.max(1, dayNumber));
+            m.setTitle(title.trim());
+            m.setContentType(contentType.trim().toUpperCase());
+            m.setS3Key(mediaUrl);
+            m.setSequenceOrder(moduleRepo.findByBankIdOrderByDayNumberAscSequenceOrderAsc(bankId).size() + 1);
+            applyDemoQuestion(
+                    m,
+                    demoQuestion,
+                    demoOptionA,
+                    demoOptionB,
+                    demoOptionC,
+                    demoOptionD,
+                    demoCorrectIndex);
+            return moduleRepo.save(m);
+        } catch (Exception e) {
+            throw new IllegalStateException("File upload failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PatchMapping("/modules/{id}/demo-question")
+    public TrainingModule updateModuleDemoQuestion(
+            @PathVariable UUID id,
+            @RequestBody DemoQuestionRequest req) {
+        TrainingModule m = moduleRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Module not found"));
+        applyDemoQuestion(
+                m,
+                req.demoQuestion(),
+                req.demoOptionA(),
+                req.demoOptionB(),
+                req.demoOptionC(),
+                req.demoOptionD(),
+                req.demoCorrectIndex());
+        return moduleRepo.save(m);
+    }
+
+    private void applyDemoQuestion(
+            TrainingModule m,
+            String question,
+            String optA,
+            String optB,
+            String optC,
+            String optD,
+            Integer correctIdx) {
+        if (question == null || question.trim().isEmpty()) {
+            m.setDemoQuestion(null);
+            m.setDemoOptionA(null);
+            m.setDemoOptionB(null);
+            m.setDemoOptionC(null);
+            m.setDemoOptionD(null);
+            m.setDemoCorrectIndex(null);
+            return;
+        }
+        m.setDemoQuestion(question.trim());
+        m.setDemoOptionA(cleanOpt(optA));
+        m.setDemoOptionB(cleanOpt(optB));
+        m.setDemoOptionC(cleanOpt(optC));
+        m.setDemoOptionD(cleanOpt(optD));
+        m.setDemoCorrectIndex(correctIdx == null ? 0 : Math.max(0, Math.min(3, correctIdx)));
+    }
+
+    private String cleanOpt(String val) {
+        if (val == null || val.trim().isEmpty()) return null;
+        return val.trim();
+    }
+
+    @DeleteMapping("/modules/{id}")
+    public void deleteModule(@PathVariable UUID id) {
+        moduleRepo.deleteById(id);
+    }
+}

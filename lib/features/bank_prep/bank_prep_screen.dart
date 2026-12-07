@@ -1,0 +1,1881 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:video_player/video_player.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/pdf_helper.dart';
+import '../../models/training_models.dart';
+import '../../state/training_controller.dart';
+
+class BankPrepScreen extends StatefulWidget {
+  const BankPrepScreen({super.key, required this.controller});
+
+  final TrainingController controller;
+
+  @override
+  State<BankPrepScreen> createState() => _BankPrepScreenState();
+}
+
+class _BankPrepScreenState extends State<BankPrepScreen> {
+  int _selectedDay = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        final bank = widget.controller.candidate!.bank;
+        final allModules = widget.controller.bankPrepModules;
+        final doneCount = allModules.where((m) => m.isCompleted).length;
+        final progress =
+            allModules.isEmpty ? 0.0 : doneCount / allModules.length;
+        final dayModules =
+            allModules.where((m) => m.dayNumber == _selectedDay).toList();
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              '${bank.name} Prep Course',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            actions: [
+              if (widget.controller.isLiveMode)
+                IconButton(
+                  tooltip: 'Refresh from Admin Server',
+                  onPressed: () => widget.controller.refreshFromBackend(),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+            ],
+            flexibleSpace: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0xFF1E1B4B),
+                    Color(0xFF312E81),
+                    Color(0xFF1D4ED8),
+                  ],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                ),
+              ),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              // Rich Course Banner
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      Color(0xFF1E1B4B),
+                      Color(0xFF3730A3),
+                      Color(0xFF2563EB),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF2563EB).withValues(alpha: 0.28),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF59E0B),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            '2-DAY INTENSIVE',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '$doneCount / ${allModules.length} Lessons',
+                          style: const TextStyle(
+                            color: Color(0xFF67E8F9),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '${bank.name} Retail Banking Mastery',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Interactive lessons, audio briefings, flip flashcards & mini knowledge checks.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.84),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 8,
+                        backgroundColor: Colors.white.withValues(alpha: 0.2),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFF34D399),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Day 1 / Day 2 Segmented Selector
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    _DayTabPill(
+                      label: 'Day 1 • Foundations',
+                      selected: _selectedDay == 1,
+                      onTap: () => setState(() => _selectedDay = 1),
+                    ),
+                    _DayTabPill(
+                      label: 'Day 2 • Sales & Ops',
+                      selected: _selectedDay == 2,
+                      onTap: () => setState(() => _selectedDay = 2),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Rich Lesson Cards (Tap to open Full Interactive Lesson Player!)
+              if (dayModules.isEmpty)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        const Icon(
+                          Icons.cloud_upload_outlined,
+                          size: 44,
+                          color: AppColors.accentBlue,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'No Day $_selectedDay Videos or PDFs Uploaded Yet',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Upload a Day $_selectedDay Video or PDF in the FIC Admin Portal (Live Mode), then tap Refresh below to load it immediately.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        ElevatedButton.icon(
+                          onPressed: () =>
+                              widget.controller.refreshFromBackend(),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Refresh Training Materials'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                ...List.generate(dayModules.length, (idx) {
+                  final module = dayModules[idx];
+                  final globalIndex = allModules.indexOf(module);
+                  return _RichLessonCard(
+                    lessonNumber: globalIndex + 1,
+                    module: module,
+                    onOpen: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _LessonPlayerScreen(
+                          controller: widget.controller,
+                          moduleIndex: globalIndex,
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+
+              if (widget.controller.isBankPrepComplete) ...[
+                const SizedBox(height: 10),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.success,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.verified_rounded),
+                  label: const Text('All Lessons Done — Go to Assessment'),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _DayTabPill extends StatelessWidget {
+  const _DayTabPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            gradient: selected
+                ? const LinearGradient(
+                    colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
+                  )
+                : null,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RichLessonCard extends StatelessWidget {
+  const _RichLessonCard({
+    required this.lessonNumber,
+    required this.module,
+    required this.onOpen,
+  });
+
+  final int lessonNumber;
+  final StudyModule module;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent =
+        module.isCompleted ? AppColors.success : AppColors.accentBlue;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Card(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: module.isCompleted
+                              ? [
+                                  const Color(0xFF10B981),
+                                  const Color(0xFF059669),
+                                ]
+                              : [
+                                  const Color(0xFF2563EB),
+                                  const Color(0xFF7C3AED),
+                                ],
+                        ),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(
+                        module.isCompleted
+                            ? Icons.check_rounded
+                            : Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'LESSON $lessonNumber • ${module.durationLabel.toUpperCase()}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: accent,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            module.title,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  module.summary,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _MiniTag(
+                      icon: Icons.play_circle_filled_rounded,
+                      label: 'Video Lecture',
+                    ),
+                    _MiniTag(
+                      icon: Icons.picture_as_pdf_rounded,
+                      label: 'PDF Notes',
+                    ),
+                    _MiniTag(
+                      icon: Icons.style_rounded,
+                      label: 'Flashcards',
+                    ),
+                    _MiniTag(
+                      icon: Icons.quiz_outlined,
+                      label: 'Quick Check',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    module.isCompleted ? 'Open Lesson →' : 'Start Lesson →',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniTag extends StatelessWidget {
+  const _MiniTag({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceBg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: AppColors.royalBlue),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.royalBlue,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-Screen Interactive Lesson Player (Audio Briefing + Concept Cards + Flip Flashcards + Mini Quiz)
+class _LessonPlayerScreen extends StatefulWidget {
+  const _LessonPlayerScreen({
+    required this.controller,
+    required this.moduleIndex,
+  });
+
+  final TrainingController controller;
+  final int moduleIndex;
+
+  @override
+  State<_LessonPlayerScreen> createState() => _LessonPlayerScreenState();
+}
+
+class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
+  final FlutterTts _tts = FlutterTts();
+  VideoPlayerController? _videoController;
+  bool _videoInitialized = false;
+  bool _videoMuted = false;
+  String? _videoError;
+
+  late int _currentIndex;
+  bool _isPlayingAudio = false;
+  bool _flashcardFlipped = false;
+  int? _selectedMiniQuizOption;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.moduleIndex;
+    _tts.setLanguage('en-IN');
+    _tts.setSpeechRate(0.48);
+    _tts.setCompletionHandler(() {
+      if (mounted) setState(() => _isPlayingAudio = false);
+    });
+    _initVideoForCurrent();
+  }
+
+  Future<void> _initVideoForCurrent() async {
+    await _videoController?.dispose();
+    _videoController = null;
+    if (mounted) {
+      setState(() {
+        _videoInitialized = false;
+        _videoError = null;
+      });
+    }
+    final module = widget.controller.bankPrepModules[_currentIndex];
+    final url = module.videoUrl;
+    if (url == null || url.isEmpty) return;
+
+    try {
+      final ctrl = VideoPlayerController.networkUrl(Uri.parse(url));
+      await ctrl.initialize();
+      ctrl.addListener(() {
+        if (mounted) setState(() {});
+      });
+      if (!mounted) {
+        await ctrl.dispose();
+        return;
+      }
+      setState(() {
+        _videoController = ctrl;
+        _videoInitialized = true;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _videoError =
+              'Video stream unavailable on this platform/network — use Audio Briefing & Study Notes below.';
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _tts.stop();
+    _videoController?.dispose();
+    super.dispose();
+  }
+
+  String _fmtDur(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  void _openPdfStudySheet(StudyModule module) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _PdfDocumentViewerScreen(
+          module: module,
+          bankName: widget.controller.candidate?.bank.name ?? 'HDFC Bank',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleAudioBrief(StudyModule module) async {
+    if (_isPlayingAudio) {
+      await _tts.stop();
+      setState(() => _isPlayingAudio = false);
+      return;
+    }
+    setState(() => _isPlayingAudio = true);
+    final script =
+        '${module.title}. ${module.summary} Key takeaways: ${module.keyPoints.join('. ')}.';
+    await _tts.speak(script);
+  }
+
+  ({
+    String term,
+    String answer,
+    String proTip,
+    String quizQ,
+    List<String> quizOptions,
+    int correctIdx,
+  }) _lessonExtras(String moduleId) {
+    return switch (moduleId) {
+      'bp-1' => (
+          term: 'What is CASA Ratio & why does HDFC Bank focus on it?',
+          answer:
+              'CASA = Current Account + Savings Account deposits divided by Total Deposits. Higher CASA means lower funding cost and stronger profitability for the bank.',
+          proTip:
+              'In HDFC interviews, mention how digital channels (PayZapp & NetBanking) help retain low-cost Savings customers.',
+          quizQ: 'Which deposit pair forms a bank’s CASA ratio?',
+          quizOptions: [
+            'Current & Savings Accounts',
+            'Credit & Auto Loans',
+            'Fixed & Recurring Deposits',
+          ],
+          correctIdx: 0,
+        ),
+      'bp-2' => (
+          term: 'What are the 4 Officially Valid Documents (OVDs) for KYC?',
+          answer:
+              'Passport, Driving Licence, Voter ID, and Proof of possession of Aadhaar (along with PAN for tax compliance).',
+          proTip:
+              'Always emphasize zero mis-selling and transparent fee disclosure — RBI compliance is a top priority.',
+          quizQ: 'Which regulator mandates KYC & AML norms for HDFC Bank?',
+          quizOptions: ['SEBI', 'Reserve Bank of India (RBI)', 'IRDAI'],
+          correctIdx: 1,
+        ),
+      'bp-3' => (
+          term: 'What is FOIR & ideal CIBIL score for retail loans?',
+          answer:
+              'FOIR (Fixed Obligation to Income Ratio) checks existing EMIs vs monthly income. A CIBIL score of 750+ indicates strong creditworthiness.',
+          proTip:
+              'Never pitch an insurance or mutual fund without first doing need-based customer profiling.',
+          quizQ: 'What is generally considered a strong CIBIL score for loans?',
+          quizOptions: ['550+', '750+', '400+'],
+          correctIdx: 1,
+        ),
+      _ => (
+          term: 'What do TAT & FCR mean in Branch Operations?',
+          answer:
+              'TAT = Turnaround Time to resolve a request. FCR = First-Contact Resolution — solving the customer’s issue accurately on the very first visit.',
+          proTip:
+              'Greet every walk-in customer warmly, listen without interrupting, and commit realistic timelines.',
+          quizQ: 'What does FCR stand for in banking customer service?',
+          quizOptions: [
+            'Fixed Credit Rate',
+            'First-Contact Resolution',
+            'Fast Cash Receipt',
+          ],
+          correctIdx: 1,
+        ),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        final modules = widget.controller.bankPrepModules;
+        final module = modules[_currentIndex];
+        final extras = _lessonExtras(module.id);
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text('Lesson ${_currentIndex + 1} of ${modules.length}'),
+            flexibleSpace: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF1E1B4B), Color(0xFF2563EB)],
+                ),
+              ),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              // Real Embedded 16:9 Video Lecture Player
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  color: const Color(0xFF0B1120),
+                  child: Column(
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: _videoInitialized && _videoController != null
+                            ? Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  VideoPlayer(_videoController!),
+                                  GestureDetector(
+                                    onTap: () {
+                                      setState(() {
+                                        if (_videoController!.value.isPlaying) {
+                                          _videoController!.pause();
+                                        } else {
+                                          _videoController!.play();
+                                        }
+                                      });
+                                    },
+                                    child: AnimatedOpacity(
+                                      opacity:
+                                          _videoController!.value.isPlaying
+                                              ? 0.0
+                                              : 1.0,
+                                      duration:
+                                          const Duration(milliseconds: 200),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.65),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.play_arrow_rounded,
+                                          color: Colors.white,
+                                          size: 42,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(20),
+                                  child: _videoError != null
+                                      ? Text(
+                                          _videoError!,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 12.5,
+                                          ),
+                                        )
+                                      : const Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            CircularProgressIndicator(
+                                              color: Color(0xFF38BDF8),
+                                            ),
+                                            SizedBox(height: 10),
+                                            Text(
+                                              'Loading Banking Video Lecture...',
+                                              style: TextStyle(
+                                                color: Colors.white70,
+                                                fontSize: 12.5,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                ),
+                              ),
+                      ),
+                      if (_videoInitialized && _videoController != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Column(
+                            children: [
+                              VideoProgressIndicator(
+                                _videoController!,
+                                allowScrubbing: true,
+                                colors: const VideoProgressColors(
+                                  playedColor: Color(0xFF38BDF8),
+                                  bufferedColor: Colors.white24,
+                                  backgroundColor: Colors.white12,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () {
+                                      setState(() {
+                                        if (_videoController!.value.isPlaying) {
+                                          _videoController!.pause();
+                                        } else {
+                                          _videoController!.play();
+                                        }
+                                      });
+                                    },
+                                    icon: Icon(
+                                      _videoController!.value.isPlaying
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${_fmtDur(_videoController!.value.position)} / ${_fmtDur(_videoController!.value.duration)}',
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () {
+                                      setState(() {
+                                        _videoMuted = !_videoMuted;
+                                        _videoController!
+                                            .setVolume(_videoMuted ? 0.0 : 1.0);
+                                      });
+                                    },
+                                    icon: Icon(
+                                      _videoMuted
+                                          ? Icons.volume_off_rounded
+                                          : Icons.volume_up_rounded,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Full Screen',
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () async {
+                                      await Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              _FullscreenVideoPlayerPage(
+                                            controller: _videoController!,
+                                            title: module.title,
+                                          ),
+                                        ),
+                                      );
+                                      if (mounted) setState(() {});
+                                    },
+                                    icon: const Icon(
+                                      Icons.fullscreen_rounded,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Lesson Info + PDF Notes & Audio Briefing Bar
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.accentBlue.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'DAY ${module.dayNumber} • ${module.durationLabel}',
+                              style: const TextStyle(
+                                color: AppColors.accentBlue,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (module.isCompleted)
+                            const Icon(
+                              Icons.verified_rounded,
+                              color: AppColors.success,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        module.title,
+                        style: const TextStyle(
+                          color: AppColors.navy,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        module.summary,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed: () => _openPdfStudySheet(module),
+                            icon: const Icon(
+                              Icons.picture_as_pdf_rounded,
+                              color: AppColors.danger,
+                              size: 18,
+                            ),
+                            label: const Text('Open PDF Notes'),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: () => _toggleAudioBrief(module),
+                            icon: Icon(
+                              _isPlayingAudio
+                                  ? Icons.stop_rounded
+                                  : Icons.headphones_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _isPlayingAudio ? 'Stop Audio' : 'Audio Brief',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Structured Key Concept Cards
+              const Text(
+                'Core Banking Concepts',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ...List.generate(
+                module.keyPoints.length,
+                (i) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        radius: 16,
+                        backgroundColor:
+                            AppColors.accentBlue.withValues(alpha: 0.14),
+                        child: Text(
+                          '${i + 1}',
+                          style: const TextStyle(
+                            color: AppColors.accentBlue,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        module.keyPoints[i],
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Interactive Tap-to-Flip Flashcard
+              const Text(
+                'Interactive Flashcard (Tap to Flip)',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              GestureDetector(
+                onTap: () =>
+                    setState(() => _flashcardFlipped = !_flashcardFlipped),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: _flashcardFlipped
+                          ? [const Color(0xFF059669), const Color(0xFF0D9488)]
+                          : [const Color(0xFF2563EB), const Color(0xFF7C3AED)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (_flashcardFlipped
+                                ? AppColors.success
+                                : AppColors.violet)
+                            .withValues(alpha: 0.25),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            _flashcardFlipped
+                                ? Icons.lightbulb_rounded
+                                : Icons.style_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _flashcardFlipped
+                                ? 'ANSWER • TAP TO FLIP BACK'
+                                : 'CONCEPT CARD • TAP TO REVEAL',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _flashcardFlipped ? extras.answer : extras.term,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Interview Pro-Tip Callout
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.tips_and_updates_rounded,
+                      color: Color(0xFFD97706),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Interview Pro-Tip',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                              color: Color(0xFFB45309),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            extras.proTip,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Mini Knowledge Check (Admin-uploaded Demo Question in Live Mode)
+              Builder(
+                builder: (context) {
+                  final QuizQuestion? activeDemoQ = module.demoQuestion ??
+                      (!widget.controller.isLiveMode
+                          ? QuizQuestion(
+                              id: 'offline-${module.id}',
+                              question: extras.quizQ,
+                              options: extras.quizOptions,
+                              correctIndex: extras.correctIdx,
+                            )
+                          : null);
+
+                  final bool isCorrectlyAnswered = activeDemoQ != null &&
+                      _selectedMiniQuizOption == activeDemoQ.correctIndex;
+                  final bool isWronglyAnswered = activeDemoQ != null &&
+                      _selectedMiniQuizOption != null &&
+                      _selectedMiniQuizOption != activeDemoQ.correctIndex;
+                  final bool canProceed = activeDemoQ == null ||
+                      module.isCompleted ||
+                      isCorrectlyAnswered;
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (activeDemoQ != null)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Quick Knowledge Check',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.navy,
+                                        ),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: (isCorrectlyAnswered ||
+                                                    module.isCompleted
+                                                ? AppColors.success
+                                                : AppColors.warning)
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        isCorrectlyAnswered || module.isCompleted
+                                            ? 'PASSED'
+                                            : 'REQUIRED',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: isCorrectlyAnswered ||
+                                                  module.isCompleted
+                                              ? AppColors.success
+                                              : const Color(0xFFB45309),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  activeDemoQ.question,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                ...List.generate(activeDemoQ.options.length,
+                                    (optIdx) {
+                                  final isPicked =
+                                      _selectedMiniQuizOption == optIdx;
+                                  final isCorrect =
+                                      optIdx == activeDemoQ.correctIndex;
+                                  Color border = AppColors.border;
+                                  Color bg = AppColors.surfaceBg;
+                                  if (isPicked) {
+                                    border = isCorrect
+                                        ? AppColors.success
+                                        : AppColors.danger;
+                                    bg = border.withValues(alpha: 0.12);
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => setState(
+                                        () => _selectedMiniQuizOption = optIdx,
+                                      ),
+                                      child: Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: bg,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: border,
+                                            width: 1.4,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                activeDemoQ.options[optIdx],
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                            if (isPicked)
+                                              Icon(
+                                                isCorrect
+                                                    ? Icons.check_circle_rounded
+                                                    : Icons.cancel_rounded,
+                                                color: border,
+                                                size: 18,
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                                if (isWronglyAnswered)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Incorrect answer. Please select the correct option to complete this lesson.',
+                                      style: TextStyle(
+                                        color: AppColors.danger,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                if (isCorrectlyAnswered)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Correct answer! You can now complete this lesson.',
+                                      style: TextStyle(
+                                        color: AppColors.success,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              children: const [
+                                Icon(
+                                  Icons.quiz_outlined,
+                                  color: AppColors.textSecondary,
+                                  size: 20,
+                                ),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'No Demo Question attached to this lesson yet. Admin can add one in FIC Admin Portal.',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 18),
+
+                      // Complete & Next Lesson Button (Gated by Correct Demo Answer)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: !canProceed
+                              ? const Color(0xFF94A3B8)
+                              : module.isCompleted
+                                  ? AppColors.success
+                                  : AppColors.accentBlue,
+                        ),
+                        onPressed: () {
+                          if (!canProceed) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Please answer the Quick Knowledge Check correctly to complete this lesson.',
+                                ),
+                                backgroundColor: AppColors.danger,
+                              ),
+                            );
+                            return;
+                          }
+                          if (!module.isCompleted) {
+                            widget.controller.toggleBankPrepModule(module.id);
+                          }
+                          if (_currentIndex < modules.length - 1) {
+                            _tts.stop();
+                            setState(() {
+                              _isPlayingAudio = false;
+                              _flashcardFlipped = false;
+                              _selectedMiniQuizOption = null;
+                              _currentIndex++;
+                            });
+                            _initVideoForCurrent();
+                          } else {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                        icon: Icon(
+                          !canProceed
+                              ? Icons.lock_outline_rounded
+                              : _currentIndex < modules.length - 1
+                                  ? Icons.arrow_forward_rounded
+                                  : Icons.check_circle_rounded,
+                        ),
+                        label: Text(
+                          !canProceed
+                              ? 'Answer Demo Question Correctly to Continue'
+                              : _currentIndex < modules.length - 1
+                                  ? 'Complete & Next Lesson'
+                                  : 'Finish Day 1–2 Course',
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PdfDocumentViewerScreen extends StatefulWidget {
+  const _PdfDocumentViewerScreen({
+    required this.module,
+    required this.bankName,
+  });
+
+  final StudyModule module;
+  final String bankName;
+
+  @override
+  State<_PdfDocumentViewerScreen> createState() =>
+      _PdfDocumentViewerScreenState();
+}
+
+class _PdfDocumentViewerScreenState extends State<_PdfDocumentViewerScreen> {
+  double _fontScale = 1.0;
+  bool _isDownloading = false;
+
+  Future<void> _downloadPdf() async {
+    setState(() => _isDownloading = true);
+    try {
+      await FicPdfHelper.downloadStudyGuidePdf(
+        module: widget.module,
+        bankName: widget.bankName,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'PDF ready: ${widget.module.pdfTitle ?? '${widget.module.title}.pdf'}',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not download PDF: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isDownloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fileName =
+        widget.module.pdfTitle ?? '${widget.module.title.replaceAll(' ', '_')}.pdf';
+    final hasRealPdfUrl =
+        widget.module.pdfUrl != null && widget.module.pdfUrl!.isNotEmpty;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFCBD5E1),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF1E293B),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              fileName,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              'PDF Study Guide • Day ${widget.module.dayNumber}',
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Zoom Out',
+            onPressed: _fontScale > 0.85
+                ? () => setState(() => _fontScale -= 0.1)
+                : null,
+            icon: const Icon(Icons.zoom_out_rounded),
+          ),
+          IconButton(
+            tooltip: 'Zoom In',
+            onPressed: _fontScale < 1.35
+                ? () => setState(() => _fontScale += 0.1)
+                : null,
+            icon: const Icon(Icons.zoom_in_rounded),
+          ),
+          IconButton(
+            tooltip: 'Download PDF',
+            onPressed: _isDownloading ? null : _downloadPdf,
+            icon: _isDownloading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.download_rounded),
+          ),
+        ],
+      ),
+      bottomNavigationBar: Container(
+        color: Colors.white,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              if (hasRealPdfUrl) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        FicPdfHelper.openExternalPdf(widget.module.pdfUrl!),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text('Open PDF'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                flex: 2,
+                child: ElevatedButton.icon(
+                  onPressed: _isDownloading ? null : _downloadPdf,
+                  icon: const Icon(Icons.download_rounded),
+                  label: Text(
+                    _isDownloading ? 'Preparing PDF...' : 'Download PDF File',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          // A4-Style Document Page 1
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.picture_as_pdf_rounded,
+                      color: AppColors.danger,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'FIC BANKING ACADEMY • ${widget.bankName.toUpperCase()}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.royalBlue,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      'Page 1 / 1',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 24, thickness: 1.2),
+                Text(
+                  widget.module.title,
+                  style: TextStyle(
+                    fontSize: 20 * _fontScale,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Day ${widget.module.dayNumber} Preparation Module • Estimated Study Time: ${widget.module.durationLabel}',
+                  style: TextStyle(
+                    fontSize: 12 * _fontScale,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '1. Module Overview',
+                  style: TextStyle(
+                    fontSize: 15 * _fontScale,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  widget.module.summary,
+                  style: TextStyle(
+                    fontSize: 13.5 * _fontScale,
+                    height: 1.6,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  '2. Key Exam & Interview Takeaways',
+                  style: TextStyle(
+                    fontSize: 15 * _fontScale,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...List.generate(
+                  widget.module.keyPoints.length,
+                  (i) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${i + 1}. ',
+                          style: TextStyle(
+                            fontSize: 13.5 * _fontScale,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.accentBlue,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            widget.module.keyPoints[i],
+                            style: TextStyle(
+                              fontSize: 13.5 * _fontScale,
+                              height: 1.5,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    'Assessment Note: Master all points in this guide before attempting Stage 2 (Bank Assessment Test — 70% pass mark).',
+                    style: TextStyle(
+                      fontSize: 12.5 * _fontScale,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.royalBlue,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FullscreenVideoPlayerPage extends StatefulWidget {
+  const _FullscreenVideoPlayerPage({
+    required this.controller,
+    required this.title,
+  });
+
+  final VideoPlayerController controller;
+  final String title;
+
+  @override
+  State<_FullscreenVideoPlayerPage> createState() =>
+      _FullscreenVideoPlayerPageState();
+}
+
+class _FullscreenVideoPlayerPageState
+    extends State<_FullscreenVideoPlayerPage> {
+  bool _showControls = true;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onTick);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+  }
+
+  void _onTick() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTick);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    super.dispose();
+  }
+
+  String _fmt(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  void _seekRelative(int seconds) {
+    final pos = widget.controller.value.position + Duration(seconds: seconds);
+    final dur = widget.controller.value.duration;
+    if (pos < Duration.zero) {
+      widget.controller.seekTo(Duration.zero);
+    } else if (pos > dur) {
+      widget.controller.seekTo(dur);
+    } else {
+      widget.controller.seekTo(pos);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final val = widget.controller.value;
+    final muted = val.volume == 0.0;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        onTap: () => setState(() => _showControls = !_showControls),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: AspectRatio(
+                aspectRatio:
+                    val.aspectRatio > 0 ? val.aspectRatio : (16 / 9),
+                child: VideoPlayer(widget.controller),
+              ),
+            ),
+            if (_showControls) ...[
+              // Top bar
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.black.withValues(alpha: 0.75),
+                        Colors.transparent,
+                      ],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                  ),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: Colors.white,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            widget.title,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              // Center Play/Pause + Rewind/Forward
+              Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      iconSize: 36,
+                      color: Colors.white,
+                      onPressed: () => _seekRelative(-10),
+                      icon: const Icon(Icons.replay_10_rounded),
+                    ),
+                    const SizedBox(width: 24),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        shape: BoxShape.circle,
+                      ),
+                      child: IconButton(
+                        iconSize: 48,
+                        color: Colors.white,
+                        onPressed: () {
+                          if (val.isPlaying) {
+                            widget.controller.pause();
+                          } else {
+                            widget.controller.play();
+                          }
+                        },
+                        icon: Icon(
+                          val.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    IconButton(
+                      iconSize: 36,
+                      color: Colors.white,
+                      onPressed: () => _seekRelative(10),
+                      icon: const Icon(Icons.forward_10_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              // Bottom seek bar + Exit Fullscreen
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.8),
+                      ],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        VideoProgressIndicator(
+                          widget.controller,
+                          allowScrubbing: true,
+                          colors: const VideoProgressColors(
+                            playedColor: Color(0xFF38BDF8),
+                            bufferedColor: Colors.white30,
+                            backgroundColor: Colors.white12,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Text(
+                              '${_fmt(val.position)} / ${_fmt(val.duration)}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              onPressed: () => widget.controller
+                                  .setVolume(muted ? 1.0 : 0.0),
+                              icon: Icon(
+                                muted
+                                    ? Icons.volume_off_rounded
+                                    : Icons.volume_up_rounded,
+                                color: Colors.white,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Exit Full Screen',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(
+                                Icons.fullscreen_exit_rounded,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

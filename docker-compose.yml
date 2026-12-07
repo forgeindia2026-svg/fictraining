@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fic-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fic_training
+      POSTGRES_USER: fic_admin
+      POSTGRES_PASSWORD: fic_password_2026
+    ports:
+      - "5432:5432"
+    volumes:
+      - fic_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fic_admin -d fic_training"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend-spring:
+    build:
+      context: ./backend-spring
+      dockerfile: Dockerfile
+    container_name: fic-backend-spring
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8080
+      DB_URL: jdbc:postgresql://postgres:5432/fic_training
+      DB_USERNAME: fic_admin
+      DB_PASSWORD: fic_password_2026
+      JWT_SECRET: fic-banking-training-super-secret-signing-key-change-in-prod-2026
+      AWS_S3_BUCKET: fic-banking-training-media
+      AWS_REGION: ap-south-1
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      AI_PROVIDER: ollama
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: llama3.2:1b
+      TTS_BASE_URL: http://tts:5050
+      TTS_VOICE: en-IN-NeerjaNeural
+    ports:
+      - "8081:8080"
+    volumes:
+      - fic_uploads:/app/uploads
+
+  admin-web-react:
+    build:
+      context: ./admin-web-react
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:8081/api/v1
+    container_name: fic-admin-web
+    restart: unless-stopped
+    depends_on:
+      - backend-spring
+    ports:
+      - "3000:80"
+
+  # Free Indian-English Neural Human Voice TTS (en-IN-NeerjaNeural)
+  tts:
+    build:
+      context: ./tts-service
+      dockerfile: Dockerfile
+    container_name: fic-tts
+    restart: unless-stopped
+    ports:
+      - "5050:5050"
+
+  # Phase 2 Optional Local AI (run with: docker compose --profile ai up -d)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: fic-ollama
+    profiles: ["ai"]
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - fic_ollama_data:/root/.ollama
+
+volumes:
+  fic_pg_data:
+  fic_ollama_data:
+  fic_uploads:
