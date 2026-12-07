@@ -16,12 +16,16 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
-    project.evaluationDependsOn(":app")
-    plugins.withId("com.android.library") {
-        extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-            compileSdk = 36
+    afterEvaluate {
+        extensions.findByName("android")?.let { ext ->
+            if (ext is com.android.build.gradle.LibraryExtension) {
+                ext.compileSdk = 36
+            }
         }
     }
+}
+subprojects {
+    project.evaluationDependsOn(":app")
 }
 
 tasks.register<Delete>("clean") {
