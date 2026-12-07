@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
+import 'dart:io' show File;
 import 'package:audioplayers/audioplayers.dart';
-import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/training_models.dart';
 import '../../state/training_controller.dart';
@@ -35,12 +36,17 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   final AudioPlayer _audioPlayer = AudioPlayer();
   StreamSubscription<void>? _audioCompleteSub;
 
-  CameraController? _cameraController;
+  final RTCVideoRenderer _localRenderer = RTCVideoRenderer();
+  MediaStream? _localStream;
+  RTCPeerConnection? _peerConnection;
+  MediaRecorder? _mediaRecorder;
+  String? _recordingFilePath;
+  String? _activeWatchSessionId;
+  int _addedAdminIceCount = 0;
+
   bool _cameraReady = false;
   bool _isRecordingVideo = false;
   String? _cameraNote;
-  String? _liveSnapshotBase64;
-  bool _snapshotSent = false;
   String _evaluatingStatus = 'Uploading recorded interview video...';
 
   _CallPhase _phase = _CallPhase.lobby;
@@ -55,12 +61,14 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   Timer? _callClockTimer;
   Timer? _answerElapsedTimer;
   Timer? _liveHeartbeatTimer;
+  Timer? _signalPollTimer;
   int _callSecondsElapsed = 0;
   int _answerSecondsElapsed = 0;
 
   @override
   void initState() {
     super.initState();
+    _localRenderer.initialize();
     _initTts();
     _audioCompleteSub = _audioPlayer.onPlayerComplete.listen((_) {
       if (mounted && _phase == _CallPhase.aiSpeaking) {
@@ -97,79 +105,143 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
 
   Future<void> _initCamera() async {
     try {
-      final cameras = await availableCameras();
-      if (cameras.isEmpty) {
-        if (mounted) setState(() => _cameraNote = 'No webcam detected');
-        return;
-      }
-      final front = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.front,
-        orElse: () => cameras.first,
-      );
-      CameraController ctrl = CameraController(
-        front,
-        ResolutionPreset.low,
-        enableAudio: true,
-      );
-      try {
-        await ctrl.initialize();
-      } catch (_) {
-        await ctrl.dispose();
-        ctrl = CameraController(
-          front,
-          ResolutionPreset.low,
-          enableAudio: false,
-        );
-        await ctrl.initialize();
-      }
+      await _disposeCamera();
+      final stream = await navigator.mediaDevices.getUserMedia({
+        'audio': true,
+        'video': {
+          'facingMode': 'user',
+          'width': {'ideal': 320},
+          'height': {'ideal': 240},
+          'frameRate': {'ideal': 15},
+        },
+      });
       if (!mounted) {
-        await ctrl.dispose();
+        for (final t in stream.getTracks()) {
+          await t.stop();
+        }
+        await stream.dispose();
         return;
       }
-      // Capture a live preview snapshot for Admin Live Monitor before starting video recording
-      try {
-        final pic = await ctrl.takePicture();
-        final picBytes = await pic.readAsBytes();
-        if (picBytes.isNotEmpty && picBytes.length < 2500000) {
-          _liveSnapshotBase64 = base64Encode(picBytes);
-          _snapshotSent = false;
-        }
-      } catch (_) {}
+      _localStream = stream;
+      _localRenderer.srcObject = stream;
 
       bool recordingStarted = false;
-      try {
-        await ctrl.startVideoRecording();
-        recordingStarted = true;
-      } catch (_) {
-        recordingStarted = false;
+      if (!kIsWeb) {
+        try {
+          final dir = await getTemporaryDirectory();
+          final path =
+              '${dir.path}/fic_mock_${DateTime.now().millisecondsSinceEpoch}.mp4';
+          final recorder = MediaRecorder();
+          final videoTrack = stream.getVideoTracks().isNotEmpty
+              ? stream.getVideoTracks().first
+              : null;
+          await recorder.start(
+            path,
+            videoTrack: videoTrack,
+            audioChannel: RecorderAudioChannel.INPUT,
+          );
+          _mediaRecorder = recorder;
+          _recordingFilePath = path;
+          recordingStarted = true;
+        } catch (_) {
+          recordingStarted = false;
+        }
       }
-      if (!mounted) {
-        await ctrl.dispose();
-        return;
-      }
+
+      if (!mounted) return;
       setState(() {
-        _cameraController = ctrl;
         _cameraReady = true;
         _isRecordingVideo = recordingStarted;
         _cameraNote = null;
       });
     } catch (e) {
       if (!mounted) return;
-      final msg = e.toString();
       setState(() {
         _cameraReady = false;
-        _cameraNote = msg.contains('MissingPluginException')
-            ? 'Use Chrome / Android for live cam'
-            : 'Tap to enable camera';
+        _cameraNote = 'Tap to enable camera';
       });
+    }
+  }
+
+  Future<void> _pollWebRtcSignal() async {
+    if (!widget.controller.isLiveMode || _localStream == null) return;
+    if (_phase == _CallPhase.lobby || _phase == _CallPhase.completed) return;
+    final sig = await widget.controller.apiClient.fetchLiveWebRtcSignal();
+    final watchId = (sig['watchSessionId'] ?? '').toString();
+    final offerSdp = (sig['offerSdp'] ?? '').toString();
+    final offerType = (sig['offerType'] ?? 'offer').toString();
+    if (watchId.isEmpty || offerSdp.isEmpty) return;
+
+    if (watchId != _activeWatchSessionId) {
+      _activeWatchSessionId = watchId;
+      _addedAdminIceCount = 0;
+      await _peerConnection?.close();
+      _peerConnection = null;
+
+      final pc = await createPeerConnection({
+        'iceServers': [
+          {'urls': 'stun:stun.l.google.com:19302'},
+          {'urls': 'stun:stun1.l.google.com:19302'},
+          {'urls': 'stun:stun2.l.google.com:19302'},
+        ],
+      });
+      _peerConnection = pc;
+
+      for (final track in _localStream!.getTracks()) {
+        await pc.addTrack(track, _localStream!);
+      }
+
+      pc.onIceCandidate = (RTCIceCandidate cand) {
+        if (cand.candidate == null || _activeWatchSessionId != watchId) return;
+        unawaited(
+          widget.controller.apiClient.postCandidateWebRtcSignal(
+            watchSessionId: watchId,
+            iceCandidates: [
+              {
+                'candidate': cand.candidate,
+                'sdpMid': cand.sdpMid,
+                'sdpMLineIndex': cand.sdpMLineIndex,
+              },
+            ],
+          ),
+        );
+      };
+
+      await pc.setRemoteDescription(RTCSessionDescription(offerSdp, offerType));
+      final answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await widget.controller.apiClient.postCandidateWebRtcSignal(
+        watchSessionId: watchId,
+        answerSdp: answer.sdp,
+        answerType: answer.type,
+      );
+    }
+
+    final pc = _peerConnection;
+    final adminIce = sig['adminIceCandidates'] as List<dynamic>? ?? [];
+    if (pc != null && adminIce.length > _addedAdminIceCount) {
+      for (var i = _addedAdminIceCount; i < adminIce.length; i++) {
+        final raw = adminIce[i] as Map<String, dynamic>;
+        final cStr = raw['candidate']?.toString();
+        if (cStr != null && cStr.isNotEmpty) {
+          try {
+            await pc.addCandidate(
+              RTCIceCandidate(
+                cStr,
+                raw['sdpMid']?.toString(),
+                (raw['sdpMLineIndex'] as num?)?.toInt(),
+              ),
+            );
+          } catch (_) {}
+        }
+      }
+      _addedAdminIceCount = adminIce.length;
     }
   }
 
   Future<void> _pushLiveMonitorStatus() async {
     if (!widget.controller.isLiveMode) return;
     if (_phase == _CallPhase.lobby || _phase == _CallPhase.completed) return;
-    final snap = !_snapshotSent ? _liveSnapshotBase64 : null;
-    if (snap != null) _snapshotSent = true;
     await widget.controller.apiClient.sendLiveInterviewStatus(
       currentTurn: _currentTurn,
       maxTurns: _maxTurns,
@@ -177,7 +249,6 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       phase: _phase.name.toUpperCase(),
       elapsedSeconds: _callSecondsElapsed,
       recordingVideo: _isRecordingVideo,
-      snapshotBase64: snap,
     );
   }
 
@@ -187,8 +258,8 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     _currentTurn = 0;
     _maxTurns = _defaultMaxTurns;
     _callSecondsElapsed = 0;
-    _liveSnapshotBase64 = null;
-    _snapshotSent = false;
+    _activeWatchSessionId = null;
+    _addedAdminIceCount = 0;
 
     setState(() => _phase = _CallPhase.aiThinking);
 
@@ -200,11 +271,16 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     await _initCamera();
     if (!mounted) return;
 
-    // Stream live interview status to Admin Live Monitor every 3 seconds
+    // Stream live interview status & poll for Admin WebRTC Watch requests
     _liveHeartbeatTimer?.cancel();
     _liveHeartbeatTimer = Timer.periodic(
       const Duration(seconds: 3),
       (_) => _pushLiveMonitorStatus(),
+    );
+    _signalPollTimer?.cancel();
+    _signalPollTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _pollWebRtcSignal(),
     );
     unawaited(_pushLiveMonitorStatus());
 
@@ -312,6 +388,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     _callClockTimer?.cancel();
     _answerElapsedTimer?.cancel();
     _liveHeartbeatTimer?.cancel();
+    _signalPollTimer?.cancel();
 
     setState(() {
       _phase = _CallPhase.evaluating;
@@ -357,47 +434,34 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   }
 
   Future<String?> _stopAndUploadRecording() async {
-    if (_cameraController == null || !_isRecordingVideo) return null;
+    if (_mediaRecorder == null || !_isRecordingVideo) return null;
     try {
-      if (!_cameraController!.value.isRecordingVideo) {
-        _isRecordingVideo = false;
-        return null;
-      }
-      final xfile = await _cameraController!.stopVideoRecording();
+      await _mediaRecorder!.stop();
       _isRecordingVideo = false;
+      _mediaRecorder = null;
       if (!widget.controller.isLiveMode) return null;
-      final loginTag = (widget.controller.candidate?.loginId ?? 'candidate')
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9_-]'), '_');
-      final ext = kIsWeb ? 'webm' : 'mp4';
-      final fileName =
-          '${loginTag}_mock_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final path = _recordingFilePath;
+      if (path == null || path.isEmpty) return null;
 
-      if (!kIsWeb && xfile.path.isNotEmpty) {
-        final sizeBytes = await xfile.length();
-        final mb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
-        if (mounted) {
-          setState(
-            () => _evaluatingStatus = 'Uploading recorded video ($mb MB)...',
-          );
-        }
-        return await widget.controller.apiClient.uploadCandidateMediaFile(
-          filePath: xfile.path,
-          fileName: fileName,
-          category: 'mock_interview',
-        );
-      }
+      final file = File(path);
+      if (!await file.exists()) return null;
+      final sizeBytes = await file.length();
+      if (sizeBytes <= 0) return null;
 
-      final bytes = await xfile.readAsBytes();
-      if (bytes.isEmpty) return null;
-      final mb = (bytes.length / (1024 * 1024)).toStringAsFixed(1);
+      final mb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
       if (mounted) {
         setState(
           () => _evaluatingStatus = 'Uploading recorded video ($mb MB)...',
         );
       }
-      return await widget.controller.apiClient.uploadCandidateMediaBytes(
-        bytes: bytes,
+      final loginTag = (widget.controller.candidate?.loginId ?? 'candidate')
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9_-]'), '_');
+      final fileName =
+          '${loginTag}_mock_${DateTime.now().millisecondsSinceEpoch}.mp4';
+
+      return await widget.controller.apiClient.uploadCandidateMediaFile(
+        filePath: path,
         fileName: fileName,
         category: 'mock_interview',
       );
@@ -419,6 +483,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     _callClockTimer?.cancel();
     _answerElapsedTimer?.cancel();
     _liveHeartbeatTimer?.cancel();
+    _signalPollTimer?.cancel();
     if (widget.controller.isLiveMode) {
       unawaited(widget.controller.apiClient.clearLiveInterviewStatus());
     }
@@ -437,17 +502,32 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   }
 
   Future<void> _disposeCamera() async {
-    if (_cameraController != null) {
-      if (_isRecordingVideo && _cameraController!.value.isRecordingVideo) {
+    if (_mediaRecorder != null && _isRecordingVideo) {
+      try {
+        await _mediaRecorder!.stop();
+      } catch (_) {}
+    }
+    _mediaRecorder = null;
+    _isRecordingVideo = false;
+    _activeWatchSessionId = null;
+    _addedAdminIceCount = 0;
+    try {
+      await _peerConnection?.close();
+    } catch (_) {}
+    _peerConnection = null;
+    if (_localStream != null) {
+      for (final track in _localStream!.getTracks()) {
         try {
-          await _cameraController!.stopVideoRecording();
+          await track.stop();
         } catch (_) {}
       }
-      _isRecordingVideo = false;
-      await _cameraController!.dispose();
-      _cameraController = null;
-      _cameraReady = false;
+      try {
+        await _localStream!.dispose();
+      } catch (_) {}
+      _localStream = null;
     }
+    _localRenderer.srcObject = null;
+    _cameraReady = false;
   }
 
   String _formatClock(int totalSec) {
@@ -461,10 +541,12 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     _callClockTimer?.cancel();
     _answerElapsedTimer?.cancel();
     _liveHeartbeatTimer?.cancel();
+    _signalPollTimer?.cancel();
     _audioCompleteSub?.cancel();
     _audioPlayer.dispose();
     _tts.stop();
-    _cameraController?.dispose();
+    unawaited(_disposeCamera());
+    _localRenderer.dispose();
     super.dispose();
   }
 
@@ -845,24 +927,12 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (_cameraReady && _cameraController != null)
-                            FittedBox(
-                              fit: BoxFit.cover,
-                              child: SizedBox(
-                                width:
-                                    _cameraController!
-                                        .value
-                                        .previewSize
-                                        ?.height ??
-                                    160,
-                                height:
-                                    _cameraController!
-                                        .value
-                                        .previewSize
-                                        ?.width ??
-                                    120,
-                                child: CameraPreview(_cameraController!),
-                              ),
+                          if (_cameraReady && _localStream != null)
+                            RTCVideoView(
+                              _localRenderer,
+                              mirror: true,
+                              objectFit: RTCVideoViewObjectFit
+                                  .RTCVideoViewObjectFitCover,
                             )
                           else
                             InkWell(

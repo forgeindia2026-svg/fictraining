@@ -88,6 +88,11 @@ public class CandidateController {
             int elapsedSeconds,
             boolean recordingVideo,
             String snapshotBase64) {}
+    public record CandidateSignalRequest(
+            String watchSessionId,
+            String answerSdp,
+            String answerType,
+            List<Map<String, Object>> iceCandidates) {}
     public record NextTurnRequest(
             List<Map<String, String>> history,
             int turnNumber,
@@ -214,6 +219,24 @@ public class CandidateController {
     public Map<String, String> clearLiveInterviewStatus(Authentication auth) {
         liveMonitorService.removeSession(auth.getName());
         return Map.of("status", "cleared");
+    }
+
+    @GetMapping("/mock-interviews/live-signal")
+    public Map<String, Object> getLiveWebRtcSignal(Authentication auth) {
+        return liveMonitorService.getSignalForCandidate(auth.getName());
+    }
+
+    @PostMapping("/mock-interviews/live-signal")
+    public Map<String, String> postCandidateWebRtcSignal(
+            Authentication auth,
+            @RequestBody CandidateSignalRequest req) {
+        liveMonitorService.setCandidateAnswer(
+                auth.getName(),
+                req.watchSessionId(),
+                req.answerSdp(),
+                req.answerType(),
+                req.iceCandidates());
+        return Map.of("status", "ok");
     }
 
     @PostMapping("/mock-interviews/evaluate")

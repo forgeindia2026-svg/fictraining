@@ -150,6 +150,11 @@ export default function App() {
   );
   const [liveSessions, setLiveSessions] = useState<LiveInterviewSession[]>([]);
   const prevLiveCountRef = useRef(0);
+  const [watchingLoginId, setWatchingLoginId] = useState<string | null>(null);
+  const [watchStatus, setWatchStatus] = useState<string>('');
+  const liveVideoRef = useRef<HTMLVideoElement | null>(null);
+  const peerConnRef = useRef<RTCPeerConnection | null>(null);
+  const watchPollRef = useRef<number | null>(null);
   const [mockQuestions, setMockQuestions] = useState<MockQuestionItem[]>([]);
   const [mqBankId, setMqBankId] = useState(INITIAL_BANKS[0].id);
   const [mqCategory, setMqCategory] = useState('Self Introduction');
@@ -255,6 +260,162 @@ export default function App() {
       window.clearInterval(timer);
     };
   }, [adminUser, activeTab]);
+
+  function stopWatchingLive() {
+    if (watchPollRef.current != null) {
+      window.clearInterval(watchPollRef.current);
+      watchPollRef.current = null;
+    }
+    if (peerConnRef.current) {
+      try {
+        peerConnRef.current.close();
+      } catch {
+        // ignore
+      }
+      peerConnRef.current = null;
+    }
+    if (liveVideoRef.current) {
+      liveVideoRef.current.srcObject = null;
+    }
+    setWatchingLoginId(null);
+    setWatchStatus('');
+  }
+
+  async function startWatchingLive(targetLoginId: string) {
+    if (adminUser?.mode !== 'LIVE' || !adminUser.token) return;
+    stopWatchingLive();
+
+    const token = adminUser.token;
+    const watchSessionId = `watch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setWatchingLoginId(targetLoginId);
+    setWatchStatus('Connecting to candidate live camera & mic...');
+
+    try {
+      const pc = new RTCPeerConnection({
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+        ],
+      });
+      peerConnRef.current = pc;
+
+      pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.addTransceiver('audio', { direction: 'recvonly' });
+
+      const remoteStream = new MediaStream();
+      pc.ontrack = (event) => {
+        if (event.streams && event.streams[0]) {
+          event.streams[0].getTracks().forEach((t) => remoteStream.addTrack(t));
+        } else if (event.track) {
+          remoteStream.addTrack(event.track);
+        }
+        if (liveVideoRef.current) {
+          liveVideoRef.current.srcObject = remoteStream;
+          void liveVideoRef.current.play().catch(() => {});
+        }
+        setWatchStatus('LIVE VIDEO + AUDIO CONNECTED');
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'connected') {
+          setWatchStatus('LIVE VIDEO + AUDIO CONNECTED');
+        } else if (
+          pc.connectionState === 'failed' ||
+          pc.connectionState === 'disconnected'
+        ) {
+          setWatchStatus(`Connection ${pc.connectionState} — click Retry to reconnect`);
+        }
+      };
+
+      pc.onicecandidate = (event) => {
+        if (!event.candidate) return;
+        void fetch(
+          `${API_BASE_URL}/admin/mock-interviews/live/${encodeURIComponent(targetLoginId)}/ice`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              watchSessionId,
+              candidate: {
+                candidate: event.candidate.candidate,
+                sdpMid: event.candidate.sdpMid,
+                sdpMLineIndex: event.candidate.sdpMLineIndex,
+              },
+            }),
+          }
+        );
+      };
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      await fetch(
+        `${API_BASE_URL}/admin/mock-interviews/live/${encodeURIComponent(targetLoginId)}/offer`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            watchSessionId,
+            sdp: offer.sdp,
+            type: offer.type,
+            iceCandidates: [],
+          }),
+        }
+      );
+
+      let remoteDescSet = false;
+      let addedCandIce = 0;
+
+      watchPollRef.current = window.setInterval(async () => {
+        try {
+          const res = await fetch(
+            `${API_BASE_URL}/admin/mock-interviews/live/${encodeURIComponent(
+              targetLoginId
+            )}/signal?watchSessionId=${encodeURIComponent(watchSessionId)}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (!res.ok) return;
+          const sig = (await res.json()) as {
+            answerSdp?: string;
+            answerType?: RTCSdpType;
+            candidateIceCandidates?: RTCIceCandidateInit[];
+          };
+          if (!remoteDescSet && sig.answerSdp) {
+            await pc.setRemoteDescription({
+              type: sig.answerType ?? 'answer',
+              sdp: sig.answerSdp,
+            });
+            remoteDescSet = true;
+            setWatchStatus('Handshake complete — loading live video...');
+          }
+          const cands = sig.candidateIceCandidates ?? [];
+          if (remoteDescSet && cands.length > addedCandIce) {
+            for (let i = addedCandIce; i < cands.length; i++) {
+              try {
+                await pc.addIceCandidate(cands[i]);
+              } catch {
+                // ignore duplicate/late candidate
+              }
+            }
+            addedCandIce = cands.length;
+          }
+        } catch {
+          // ignore transient poll error
+        }
+      }, 1500);
+    } catch (err) {
+      setWatchStatus(
+        `Unable to start live stream: ${err instanceof Error ? err.message : 'WebRTC error'}`
+      );
+    }
+  }
 
   async function handleLogin(useLiveBackend: boolean) {
     setLoginError(null);
@@ -2179,7 +2340,73 @@ export default function App() {
                         >
                           Live Status: {s.phase}
                         </div>
+                        <div className="row" style={{ marginTop: 10, gap: 8 }}>
+                          {watchingLoginId === s.loginId ? (
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              style={{
+                                background: '#fff',
+                                color: '#0f172a',
+                                padding: '6px 12px',
+                              }}
+                              onClick={stopWatchingLive}
+                            >
+                              Stop Live Watch
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-danger"
+                              style={{ padding: '6px 14px' }}
+                              onClick={() => startWatchingLive(s.loginId)}
+                            >
+                              <Video size={14} /> Watch Live Video + Audio
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {watchingLoginId === s.loginId && (
+                        <div
+                          style={{
+                            width: '100%',
+                            marginTop: 12,
+                            background: '#020617',
+                            borderRadius: 12,
+                            overflow: 'hidden',
+                            border: '2px solid #ef4444',
+                          }}
+                        >
+                          <div
+                            className="row"
+                            style={{
+                              justifyContent: 'space-between',
+                              padding: '8px 12px',
+                              background: '#1e293b',
+                              fontSize: 12,
+                            }}
+                          >
+                            <span style={{ color: '#f87171', fontWeight: 700 }}>
+                              ● {watchStatus || 'Connecting...'}
+                            </span>
+                            <span style={{ color: '#94a3b8' }}>
+                              Real-Time WebRTC Stream (Video + Voice)
+                            </span>
+                          </div>
+                          <video
+                            ref={liveVideoRef}
+                            autoPlay
+                            playsInline
+                            controls
+                            style={{
+                              width: '100%',
+                              maxHeight: 360,
+                              background: '#000',
+                              display: 'block',
+                            }}
+                          />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

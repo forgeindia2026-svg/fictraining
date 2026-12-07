@@ -326,6 +326,44 @@ class FicApiClient {
     } catch (_) {}
   }
 
+  Future<Map<String, dynamic>> fetchLiveWebRtcSignal() async {
+    try {
+      final res = await _client
+          .get(
+            Uri.parse('$baseUrl/candidate/mock-interviews/live-signal'),
+            headers: _headers(),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode >= 200 && res.statusCode < 300 && res.body.isNotEmpty) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> postCandidateWebRtcSignal({
+    required String watchSessionId,
+    String? answerSdp,
+    String? answerType,
+    List<Map<String, dynamic>>? iceCandidates,
+  }) async {
+    try {
+      await _client
+          .post(
+            Uri.parse('$baseUrl/candidate/mock-interviews/live-signal'),
+            headers: _headers(),
+            body: jsonEncode({
+              'watchSessionId': watchSessionId,
+              'answerSdp': ?answerSdp,
+              'answerType': ?answerType,
+              if (iceCandidates != null && iceCandidates.isNotEmpty)
+                'iceCandidates': iceCandidates,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>> submitMockInterview({
     required double communicationScore,
     required double domainScore,

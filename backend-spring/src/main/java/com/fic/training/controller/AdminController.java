@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -135,9 +136,43 @@ public class AdminController {
         return mockInterviewRepo.findAllByOrderByCompletedAtDesc();
     }
 
+    public record AdminOfferRequest(
+            String watchSessionId,
+            String sdp,
+            String type,
+            List<Map<String, Object>> iceCandidates) {}
+
+    public record AdminIceRequest(
+            String watchSessionId,
+            Map<String, Object> candidate) {}
+
     @GetMapping("/mock-interviews/live")
     public List<LiveInterviewMonitorService.LiveSession> listLiveMockInterviews() {
         return liveMonitorService.listActiveSessions();
+    }
+
+    @PostMapping("/mock-interviews/live/{loginId}/offer")
+    public Map<String, String> postAdminWebRtcOffer(
+            @PathVariable String loginId,
+            @RequestBody AdminOfferRequest req) {
+        liveMonitorService.setAdminOffer(
+                loginId, req.watchSessionId(), req.sdp(), req.type(), req.iceCandidates());
+        return Map.of("status", "ok");
+    }
+
+    @PostMapping("/mock-interviews/live/{loginId}/ice")
+    public Map<String, String> postAdminWebRtcIce(
+            @PathVariable String loginId,
+            @RequestBody AdminIceRequest req) {
+        liveMonitorService.addAdminIce(loginId, req.watchSessionId(), req.candidate());
+        return Map.of("status", "ok");
+    }
+
+    @GetMapping("/mock-interviews/live/{loginId}/signal")
+    public Map<String, Object> getAdminWebRtcSignal(
+            @PathVariable String loginId,
+            @RequestParam(required = false) String watchSessionId) {
+        return liveMonitorService.getSignalForAdmin(loginId, watchSessionId);
     }
 
     @GetMapping("/mock-questions")
