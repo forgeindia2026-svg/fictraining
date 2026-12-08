@@ -130,12 +130,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ];
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: AppColors.navy,
         surfaceTintColor: Colors.white,
         elevation: 0,
-        titleSpacing: 16,
+        titleSpacing: 14,
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, thickness: 1, color: AppColors.border),
@@ -143,38 +144,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 30,
+              height: 30,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(9),
               ),
               child: const Icon(
                 Icons.school_rounded,
                 color: Colors.white,
-                size: 18,
+                size: 16,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 9),
             Flexible(
               child: Text(
                 _tabTitles[_selectedIndex],
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 18,
+                  fontSize: 17,
                   color: AppColors.navy,
                   letterSpacing: -0.3,
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
                 color: AppColors.accentBlue.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(20),
@@ -182,7 +183,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Text(
                 bankCode,
                 style: const TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 10,
                   fontWeight: FontWeight.w800,
                   color: AppColors.accentBlue,
                 ),
@@ -192,6 +193,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         actions: [
           IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: 'Notifications',
             onPressed: _showNotificationsSheet,
             icon: const Icon(
@@ -201,6 +203,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           if (controller.isLiveMode)
             IconButton(
+              visualDensity: VisualDensity.compact,
               tooltip: 'Sync with Backend',
               onPressed: controller.isSyncing
                   ? null
@@ -274,23 +277,25 @@ class _RoadmapStageMeta {
   const _RoadmapStageMeta({
     required this.stepNumber,
     required this.title,
-    required this.subtitle,
-    required this.metaTag,
+    required this.actionText,
+    required this.pillText,
+    required this.visualLabel,
     required this.icon,
+    required this.gradient,
     required this.isUnlocked,
     required this.isCompleted,
-    required this.statusLabel,
     required this.onTap,
   });
 
   final int stepNumber;
   final String title;
-  final String subtitle;
-  final String metaTag;
+  final String actionText;
+  final String pillText;
+  final String visualLabel;
   final IconData icon;
+  final List<Color> gradient;
   final bool isUnlocked;
   final bool isCompleted;
-  final String statusLabel;
   final VoidCallback onTap;
 }
 
@@ -303,286 +308,179 @@ class _RoadmapTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final candidate = controller.candidate!;
     final isReady = controller.readinessStatus == ReadinessStatus.interviewReady;
+    final prepTotal = controller.bankPrepModules.length;
+    final prepDone =
+        controller.bankPrepModules.where((m) => m.isCompleted).length;
 
     final stages = <_RoadmapStageMeta>[
       _RoadmapStageMeta(
         stepNumber: 1,
         title: 'Day 1–2 Bank Preparation',
-        subtitle:
-            'Video lessons, PDF study notes & quick checks for ${candidate.bank.name}',
-        metaTag:
-            '${controller.bankPrepModules.length} Lessons • Study Notes',
+        pillText: controller.isBankPrepComplete
+            ? 'COMPLETED'
+            : 'ACTIVE • STEP 1',
+        actionText: controller.isBankPrepComplete
+            ? '$prepTotal lessons • Review →'
+            : '$prepDone/$prepTotal lessons • Explore →',
+        visualLabel: 'LESSONS',
         icon: Icons.play_lesson_rounded,
+        gradient: const [Color(0xFF1D4ED8), Color(0xFF38BDF8)],
         isUnlocked: controller.isStageUnlocked(TrainingStage.bankPrep),
         isCompleted: controller.isStageCompleted(TrainingStage.bankPrep),
-        statusLabel: controller.isBankPrepComplete
-            ? 'Completed'
-            : '${controller.bankPrepModules.where((m) => m.isCompleted).length}/${controller.bankPrepModules.length} Done',
         onTap: () => _open(context, BankPrepScreen(controller: controller)),
       ),
       _RoadmapStageMeta(
         stepNumber: 2,
         title: 'Bank Assessment Test',
-        subtitle: 'Interactive banking & KYC quiz with instant scorecard',
-        metaTag: '70% Pass Mark • Unlimited Retries',
+        pillText: controller.isAssessmentPassed
+            ? 'PASSED ${controller.bestAssessmentScore!.toStringAsFixed(0)}%'
+            : controller.isStageUnlocked(TrainingStage.assessment)
+                ? 'START QUIZ'
+                : 'STEP 2 • LOCKED',
+        actionText: controller.isAssessmentPassed
+            ? 'Score ${controller.bestAssessmentScore!.toStringAsFixed(0)}% • Review →'
+            : 'Banking & KYC quiz • Explore →',
+        visualLabel: 'MCQ QUIZ',
         icon: Icons.quiz_rounded,
+        gradient: const [Color(0xFF059669), Color(0xFF34D399)],
         isUnlocked: controller.isStageUnlocked(TrainingStage.assessment),
         isCompleted: controller.isStageCompleted(TrainingStage.assessment),
-        statusLabel: controller.isAssessmentPassed
-            ? 'Passed ${controller.bestAssessmentScore!.toStringAsFixed(0)}%'
-            : controller.assessmentAttempts.isNotEmpty
-                ? 'Retry Needed'
-                : 'Up Next',
         onTap: () => _open(context, AssessmentScreen(controller: controller)),
       ),
       _RoadmapStageMeta(
         stepNumber: 3,
         title: 'Self Introduction Workshop',
-        subtitle: 'Guided trainer demo video & personal banking pitch builder',
-        metaTag: 'Trainer Guide • Script Builder',
+        pillText: controller.isSelfIntroComplete
+            ? 'COMPLETED'
+            : controller.isStageUnlocked(TrainingStage.selfIntro)
+                ? 'UP NEXT'
+                : 'STEP 3 • LOCKED',
+        actionText: controller.isSelfIntroComplete
+            ? 'Pitch saved • Review →'
+            : 'Trainer video & script • Explore →',
+        visualLabel: 'PITCH',
         icon: Icons.record_voice_over_rounded,
+        gradient: const [Color(0xFFD97706), Color(0xFFFBBF24)],
         isUnlocked: controller.isStageUnlocked(TrainingStage.selfIntro),
         isCompleted: controller.isStageCompleted(TrainingStage.selfIntro),
-        statusLabel: controller.isSelfIntroComplete ? 'Completed' : 'Pending',
         onTap: () => _open(context, SelfIntroScreen(controller: controller)),
       ),
       _RoadmapStageMeta(
         stepNumber: 4,
         title: 'AI Video Mock Interview',
-        subtitle: 'Live HR panel interview with camera recording & AI feedback',
-        metaTag: 'Live Video • Voice AI',
+        pillText: controller.isMockInterviewPassed
+            ? 'PASSED ${controller.mockInterviewResult!.overallScore.toStringAsFixed(0)}%'
+            : controller.isStageUnlocked(TrainingStage.mockInterview)
+                ? (controller.mockInterviewResult != null
+                    ? 'RETRY READY'
+                    : 'LIVE INTERVIEW')
+                : 'STEP 4 • LOCKED',
+        actionText: controller.isMockInterviewPassed
+            ? 'View scorecard • Explore →'
+            : 'Live camera & AI HR • Start →',
+        visualLabel: 'AI CAM',
         icon: Icons.video_call_rounded,
+        gradient: const [Color(0xFF6D28D9), Color(0xFFA855F7)],
         isUnlocked: controller.isStageUnlocked(TrainingStage.mockInterview),
         isCompleted: controller.isStageCompleted(TrainingStage.mockInterview),
-        statusLabel: controller.mockInterviewResult == null
-            ? 'Not Attempted'
-            : controller.isMockInterviewPassed
-                ? 'Passed ${controller.mockInterviewResult!.overallScore.toStringAsFixed(0)}%'
-                : 'Retry Needed',
         onTap: () =>
             _open(context, MockInterviewScreen(controller: controller)),
       ),
       _RoadmapStageMeta(
         stepNumber: 5,
-        title: 'Grooming & Etiquette Video',
-        subtitle: 'Upload a short formal banking attire introduction clip',
-        metaTag: 'Dress Code • Mentor Review',
-        icon: Icons.checkroom_rounded,
-        isUnlocked: controller.isStageUnlocked(TrainingStage.grooming),
-        isCompleted: controller.isStageCompleted(TrainingStage.grooming),
-        statusLabel: _reviewLabel(
+        title: 'Grooming & Dress Code',
+        pillText: controller.isStageCompleted(TrainingStage.grooming)
+            ? 'APPROVED'
+            : controller.isStageUnlocked(TrainingStage.grooming)
+                ? 'SUBMIT CLIP'
+                : 'STEP 5 • LOCKED',
+        actionText: _reviewAction(
           controller.groomingSubmission.status,
+          defaultText: 'Formal attire video • Explore →',
           score: controller.groomingSubmission.score,
         ),
+        visualLabel: 'ATTIRE',
+        icon: Icons.checkroom_rounded,
+        gradient: const [Color(0xFFE11D48), Color(0xFFFB7185)],
+        isUnlocked: controller.isStageUnlocked(TrainingStage.grooming),
+        isCompleted: controller.isStageCompleted(TrainingStage.grooming),
         onTap: () => _open(context, GroomingScreen(controller: controller)),
       ),
       _RoadmapStageMeta(
         stepNumber: 6,
         title: 'NISM Study & Verification',
-        subtitle: 'Complete NISM V-A chapters & verify your exam result',
-        metaTag: 'Chapters • Certificate Check',
-        icon: Icons.verified_user_rounded,
-        isUnlocked: controller.isStageUnlocked(TrainingStage.nism),
-        isCompleted: controller.isStageCompleted(TrainingStage.nism),
-        statusLabel: _reviewLabel(
+        pillText: controller.isStageCompleted(TrainingStage.nism)
+            ? 'VERIFIED'
+            : controller.isStageUnlocked(TrainingStage.nism)
+                ? 'EXAM CHECK'
+                : 'STEP 6 • LOCKED',
+        actionText: _reviewAction(
           controller.nismSubmission.status,
+          defaultText: 'NISM V-A chapters • Explore →',
           score: controller.nismSubmission.verifiedScore,
         ),
+        visualLabel: 'NISM V-A',
+        icon: Icons.verified_user_rounded,
+        gradient: const [Color(0xFF0D9488), Color(0xFF2DD4BF)],
+        isUnlocked: controller.isStageUnlocked(TrainingStage.nism),
+        isCompleted: controller.isStageCompleted(TrainingStage.nism),
         onTap: () => _open(context, NismScreen(controller: controller)),
       ),
       _RoadmapStageMeta(
         stepNumber: 7,
-        title: 'Interview Ready & Certificate',
-        subtitle: 'Download your QR-verified FIC Banking Completion Certificate',
-        metaTag: 'Verified PDF Credential',
+        title: 'FIC Completion Certificate',
+        pillText: isReady ? 'INTERVIEW READY' : 'FINAL MILESTONE',
+        actionText: isReady
+            ? 'QR PDF Certificate • Download →'
+            : 'Complete stages 1–6 • View →',
+        visualLabel: 'CERTIFIED',
         icon: Icons.workspace_premium_rounded,
+        gradient: const [Color(0xFF1E1B4B), Color(0xFF2563EB)],
         isUnlocked: controller.isStageUnlocked(TrainingStage.certificate),
         isCompleted: controller.isStageCompleted(TrainingStage.certificate),
-        statusLabel: isReady ? 'Certified' : 'Final Milestone',
         onTap: () => _open(context, CertificateScreen(controller: controller)),
       ),
     ];
 
-    final completedCount = stages.where((s) => s.isCompleted).length;
-    final progressRatio = completedCount / stages.length;
-    final currentActive = stages.firstWhere(
-      (s) => s.isUnlocked && !s.isCompleted,
-      orElse: () => stages.last,
-    );
-
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
       children: [
-        // Modern Study Progress Header Card
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF1E1B4B), Color(0xFF2563EB)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.accentBlue.withValues(alpha: 0.24),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
+        Text(
+          '${candidate.bank.name} Learning Modules',
+          style: const TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF0F172A),
+            letterSpacing: -0.3,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${candidate.bank.name.toUpperCase()} LEARNING PATH',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${(progressRatio * 100).round()}%',
-                    style: const TextStyle(
-                      color: Color(0xFF34D399),
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                isReady
-                    ? 'All 7 Stages Completed!'
-                    : '$completedCount of ${stages.length} Modules Mastered',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isReady
-                    ? 'You are verified Interview Ready for ${candidate.bank.name}.'
-                    : 'Current focus: Step ${currentActive.stepNumber} — ${currentActive.title}',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.85),
-                  fontSize: 12.5,
-                ),
-              ),
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: progressRatio,
-                  minHeight: 8,
-                  backgroundColor: Colors.white.withValues(alpha: 0.2),
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    Color(0xFF34D399),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.navy,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: currentActive.onTap,
-                  icon: Icon(
-                    isReady
-                        ? Icons.workspace_premium_rounded
-                        : Icons.play_arrow_rounded,
-                    size: 20,
-                  ),
-                  label: Text(
-                    isReady
-                        ? 'View Verified Certificate'
-                        : 'Continue Step ${currentActive.stepNumber}: ${currentActive.title}',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        Row(
-          children: [
-            const Text(
-              '7-Stage Course Timeline',
-              style: TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w800,
-                color: AppColors.navy,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              'Tap active step to learn',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary.withValues(alpha: 0.85),
-              ),
-            ),
-          ],
         ),
         const SizedBox(height: 14),
-
-        ...List.generate(stages.length, (i) {
-          final meta = stages[i];
-          final isCurrent = meta.isUnlocked && !meta.isCompleted;
-          return _TimelineStageItem(
-            meta: meta,
-            isCurrent: isCurrent,
-            isLast: i == stages.length - 1,
-          );
-        }),
+        ...stages.map(
+          (stage) => _CleanStageCard(
+            meta: stage,
+            isActive: stage.isUnlocked && !stage.isCompleted,
+          ),
+        ),
       ],
     );
   }
 
-  String _reviewLabel(ReviewStatus status, {double? score}) {
+  String _reviewAction(
+    ReviewStatus status, {
+    required String defaultText,
+    double? score,
+  }) {
     switch (status) {
       case ReviewStatus.notSubmitted:
-        return 'Not Uploaded';
+        return defaultText;
       case ReviewStatus.pending:
-        return 'In Review';
+        return 'Admin review pending • View →';
       case ReviewStatus.approved:
         return score != null
-            ? 'Verified ${score.toStringAsFixed(0)}%'
-            : 'Approved';
+            ? 'Verified ${score.toStringAsFixed(0)}% • View →'
+            : 'Approved • View →';
       case ReviewStatus.rejected:
-        return 'Re-upload Needed';
+        return 'Re-upload clip • Open →';
     }
   }
 
@@ -593,286 +491,216 @@ class _RoadmapTab extends StatelessWidget {
   }
 }
 
-class _TimelineStageItem extends StatelessWidget {
-  const _TimelineStageItem({
+class _CleanStageCard extends StatelessWidget {
+  const _CleanStageCard({
     required this.meta,
-    required this.isCurrent,
-    required this.isLast,
+    required this.isActive,
   });
 
   final _RoadmapStageMeta meta;
-  final bool isCurrent;
-  final bool isLast;
+  final bool isActive;
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = meta.isCompleted
-        ? AppColors.success
-        : isCurrent
-            ? AppColors.accentBlue
-            : const Color(0xFF94A3B8);
+    final Color pillBg;
+    final Color pillFg;
+    if (meta.isCompleted) {
+      pillBg = const Color(0xFFECFDF5);
+      pillFg = const Color(0xFF059669);
+    } else if (isActive) {
+      pillBg = const Color(0xFFFFF4ED);
+      pillFg = const Color(0xFFEA580C);
+    } else {
+      pillBg = const Color(0xFFF1F5F9);
+      pillFg = const Color(0xFF64748B);
+    }
 
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Left Connected Timeline Rail
-          SizedBox(
-            width: 34,
-            child: Column(
-              children: [
-                const SizedBox(height: 14),
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: meta.isCompleted
-                        ? AppColors.success
-                        : isCurrent
-                            ? AppColors.accentBlue
-                            : Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: accent,
-                      width: isCurrent ? 3 : 2,
-                    ),
-                    boxShadow: isCurrent
-                        ? [
-                            BoxShadow(
-                              color: AppColors.accentBlue.withValues(alpha: 0.35),
-                              blurRadius: 8,
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Center(
-                    child: meta.isCompleted
-                        ? const Icon(
-                            Icons.check_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          )
-                        : !meta.isUnlocked
-                            ? const Icon(
-                                Icons.lock_rounded,
-                                color: Color(0xFF94A3B8),
-                                size: 13,
-                              )
-                            : Text(
-                                '${meta.stepNumber}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: isCurrent ? Colors.white : accent,
-                                ),
-                              ),
-                  ),
-                ),
-                if (!isLast)
-                  Expanded(
-                    child: Container(
-                      width: 2.5,
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      decoration: BoxDecoration(
-                        color: meta.isCompleted
-                            ? AppColors.success.withValues(alpha: 0.45)
-                            : AppColors.border,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-              ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Opacity(
+        opacity: meta.isUnlocked ? 1.0 : 0.72,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isActive
+                  ? const Color(0xFFBFDBFE)
+                  : const Color(0xFFE2E8F0),
+              width: isActive ? 1.4 : 1.0,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0F172A).withValues(alpha: 0.045),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: meta.isUnlocked
+                  ? meta.onTap
+                  : () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Complete the previous stage to unlock this module.',
+                          ),
+                        ),
+                      );
+                    },
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    // Left Rounded Visual Module Tile (Matching Clean Card Layout)
+                    _StageVisualTile(meta: meta),
+                    const SizedBox(width: 16),
 
-          // Right Course Module Card
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Opacity(
-                opacity: meta.isUnlocked ? 1.0 : 0.62,
-                child: Material(
-                  color: isCurrent ? const Color(0xFFF8FBFF) : Colors.white,
-                  elevation: isCurrent ? 3 : 1,
-                  shadowColor: isCurrent
-                      ? AppColors.accentBlue.withValues(alpha: 0.18)
-                      : const Color(0x141E1B4B),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(
-                      color: isCurrent
-                          ? AppColors.accentBlue
-                          : meta.isCompleted
-                              ? AppColors.success.withValues(alpha: 0.35)
-                              : AppColors.border,
-                      width: isCurrent ? 1.8 : 1,
-                    ),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: meta.isUnlocked
-                        ? meta.onTap
-                        : () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Complete the previous stage to unlock this step.',
-                                ),
-                              ),
-                            );
-                          },
-                    child: Padding(
-                      padding: const EdgeInsets.all(15),
+                    // Right Clean 3-Line Stack (Pill -> Title -> Blue Link)
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  isCurrent
-                                      ? 'IN PROGRESS • STEP ${meta.stepNumber}'
-                                      : 'STEP ${meta.stepNumber}',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: accent,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pillBg,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(
+                              meta.pillText,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: pillFg,
+                                letterSpacing: 0.4,
                               ),
-                              const Spacer(),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  meta.statusLabel,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: accent,
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                           const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                                child: Icon(meta.icon, color: accent, size: 21),
-                              ),
-                              const SizedBox(width: 11),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      meta.title,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.navy,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      meta.subtitle,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textSecondary,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                          Text(
+                            meta.title,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                              height: 1.25,
+                            ),
                           ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  meta.metaTag,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textSecondary
-                                        .withValues(alpha: 0.9),
-                                  ),
-                                ),
-                              ),
-                              if (isCurrent)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.accentBlue,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'Continue',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      SizedBox(width: 2),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        color: Colors.white,
-                                        size: 13,
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              else
-                                Icon(
-                                  meta.isUnlocked
-                                      ? Icons.chevron_right_rounded
-                                      : Icons.lock_outline_rounded,
-                                  size: 18,
-                                  color: AppColors.textSecondary,
-                                ),
-                            ],
+                          const SizedBox(height: 6),
+                          Text(
+                            meta.isUnlocked
+                                ? meta.actionText
+                                : 'Complete Stage ${meta.stepNumber - 1} to unlock',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: meta.isUnlocked
+                                  ? const Color(0xFF1D4ED8)
+                                  : const Color(0xFF94A3B8),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StageVisualTile extends StatelessWidget {
+  const _StageVisualTile({required this.meta});
+
+  final _RoadmapStageMeta meta;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 86,
+      height: 86,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: meta.isUnlocked
+              ? meta.gradient
+              : [const Color(0xFF94A3B8), const Color(0xFFCBD5E1)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -18,
+              right: -18,
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.16),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: -22,
+              left: -14,
+              child: Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.12),
+                ),
+              ),
+            ),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      meta.isUnlocked ? meta.icon : Icons.lock_rounded,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    meta.visualLabel,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
