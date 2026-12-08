@@ -33,7 +33,7 @@ class _LibraryHubTabState extends State<LibraryHubTab> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'Banking Learning Library',
+          'Banking Study Library',
           style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w800,
@@ -42,7 +42,7 @@ class _LibraryHubTabState extends State<LibraryHubTab> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Curated study materials, NISM V-A chapters, and interview guides for $bankName.',
+          'Self-paced video lectures, downloadable PDFs, and NISM guides for $bankName.',
           style: const TextStyle(
             fontSize: 13,
             color: AppColors.textSecondary,
@@ -54,14 +54,35 @@ class _LibraryHubTabState extends State<LibraryHubTab> {
           child: Row(
             children: ['All', 'Bank Prep', 'NISM V-A', 'Interview Guides']
                 .map(
-                  (chip) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(chip),
-                      selected: _selectedFilter == chip,
-                      onSelected: (_) => setState(() => _selectedFilter = chip),
-                    ),
-                  ),
+                  (chip) {
+                    final selected = _selectedFilter == chip;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(
+                          chip,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                            color: selected
+                                ? Colors.white
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                        selectedColor: AppColors.accentBlue,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(
+                          color: selected
+                              ? AppColors.accentBlue
+                              : AppColors.border,
+                        ),
+                        showCheckmark: false,
+                        selected: selected,
+                        onSelected: (_) =>
+                            setState(() => _selectedFilter = chip),
+                      ),
+                    );
+                  },
                 )
                 .toList(),
           ),
