@@ -4,14 +4,10 @@ import {
   BookOpen,
   Building2,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   FileCheck2,
   LayoutDashboard,
   LogOut,
-  Pause,
-  Play,
   Plus,
   Trash2,
   UploadCloud,
@@ -43,12 +39,6 @@ type NavTab =
   | 'grooming'
   | 'nism';
 
-interface SnapshotFrame {
-  sec: number;
-  turn?: number;
-  dataUrl: string;
-}
-
 interface MockInterviewRecord {
   id: string;
   candidateName: string;
@@ -62,7 +52,6 @@ interface MockInterviewRecord {
   passed: boolean;
   feedback?: string;
   recordingUrl?: string;
-  snapshots: SnapshotFrame[];
   completedAt: string;
 }
 
@@ -71,171 +60,6 @@ function toSnapshotSrc(raw: string): string {
   if (raw.startsWith('data:image/')) return raw;
   if (raw.startsWith('iVBOR')) return `data:image/png;base64,${raw}`;
   return `data:image/jpeg;base64,${raw}`;
-}
-
-function SnapshotTimelapsePlayer({ snapshots }: { snapshots: SnapshotFrame[] }) {
-  const [idx, setIdx] = useState(0);
-  const [playing, setPlaying] = useState(false);
-
-  useEffect(() => {
-    if (!playing || snapshots.length <= 1) return;
-    const t = window.setInterval(() => {
-      setIdx((prev) => (prev + 1 >= snapshots.length ? 0 : prev + 1));
-    }, 700);
-    return () => window.clearInterval(t);
-  }, [playing, snapshots.length]);
-
-  if (!snapshots.length) return null;
-  const safeIdx = idx < snapshots.length ? idx : 0;
-  const current = snapshots[safeIdx];
-  const mins = String(Math.floor(current.sec / 60)).padStart(2, '0');
-  const secs = String(current.sec % 60).padStart(2, '0');
-
-  return (
-    <div
-      style={{
-        background: '#0f172a',
-        borderRadius: 10,
-        overflow: 'hidden',
-        border: '1px solid #1e293b',
-      }}
-    >
-      <div style={{ position: 'relative', background: '#020617' }}>
-        <img
-          src={toSnapshotSrc(current.dataUrl)}
-          alt={`Interview snapshot ${safeIdx + 1}`}
-          style={{
-            width: '100%',
-            height: 240,
-            objectFit: 'contain',
-            display: 'block',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            top: 10,
-            left: 10,
-            background: 'rgba(15, 23, 42, 0.8)',
-            color: '#fff',
-            fontSize: 11,
-            fontWeight: 700,
-            padding: '4px 9px',
-            borderRadius: 6,
-          }}
-        >
-          ● 3s CAPTURE • {mins}:{secs}
-          {current.turn ? ` • Q${current.turn}` : ''}
-        </div>
-        <div
-          style={{
-            position: 'absolute',
-            top: 10,
-            right: 10,
-            background: 'rgba(37, 99, 235, 0.9)',
-            color: '#fff',
-            fontSize: 11,
-            fontWeight: 700,
-            padding: '4px 9px',
-            borderRadius: 6,
-          }}
-        >
-          Frame {safeIdx + 1} / {snapshots.length}
-        </div>
-      </div>
-      <div
-        className="row"
-        style={{
-          padding: '8px 12px',
-          justifyContent: 'space-between',
-          background: '#1e293b',
-        }}
-      >
-        <div className="row" style={{ gap: 6 }}>
-          <button
-            type="button"
-            className="btn"
-            style={{
-              padding: '5px 10px',
-              background: '#2563eb',
-              color: '#fff',
-              fontSize: 12,
-            }}
-            onClick={() => setPlaying((p) => !p)}
-          >
-            {playing ? <Pause size={13} /> : <Play size={13} />}
-            {playing ? 'Pause' : 'Play 3s Timelapse'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            style={{ padding: '4px 8px', fontSize: 12 }}
-            onClick={() => {
-              setPlaying(false);
-              setIdx((prev) => (prev - 1 + snapshots.length) % snapshots.length);
-            }}
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            style={{ padding: '4px 8px', fontSize: 12 }}
-            onClick={() => {
-              setPlaying(false);
-              setIdx((prev) => (prev + 1) % snapshots.length);
-            }}
-          >
-            <ChevronRight size={14} />
-          </button>
-        </div>
-        <span style={{ fontSize: 11.5, color: '#cbd5e1' }}>
-          {snapshots.length} Frames Captured
-        </span>
-      </div>
-      <div
-        style={{
-          display: 'flex',
-          gap: 6,
-          padding: '8px 10px',
-          overflowX: 'auto',
-          background: '#091e3a',
-        }}
-      >
-        {snapshots.map((snap, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => {
-              setPlaying(false);
-              setIdx(i);
-            }}
-            style={{
-              border: i === safeIdx ? '2px solid #38bdf8' : '1px solid #334155',
-              borderRadius: 6,
-              padding: 0,
-              overflow: 'hidden',
-              cursor: 'pointer',
-              flexShrink: 0,
-              background: '#000',
-            }}
-          >
-            <img
-              src={toSnapshotSrc(snap.dataUrl)}
-              alt={`Thumb ${i + 1}`}
-              style={{
-                width: 48,
-                height: 38,
-                objectFit: 'cover',
-                display: 'block',
-                opacity: i === safeIdx ? 1 : 0.65,
-              }}
-            />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 interface MockQuestionItem {
@@ -336,8 +160,17 @@ export default function App() {
   const [watchingLoginId, setWatchingLoginId] = useState<string | null>(null);
   const [watchStatus, setWatchStatus] = useState<string>('');
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
+  const liveStreamRef = useRef<MediaStream | null>(null);
   const peerConnRef = useRef<RTCPeerConnection | null>(null);
   const watchPollRef = useRef<number | null>(null);
+
+  function attachLiveVideoEl(el: HTMLVideoElement | null) {
+    liveVideoRef.current = el;
+    if (el && liveStreamRef.current && el.srcObject !== liveStreamRef.current) {
+      el.srcObject = liveStreamRef.current;
+      void el.play().catch(() => {});
+    }
+  }
   const [mockQuestions, setMockQuestions] = useState<MockQuestionItem[]>([]);
   const [mqBankId, setMqBankId] = useState(INITIAL_BANKS[0].id);
   const [mqCategory, setMqCategory] = useState('Self Introduction');
@@ -416,7 +249,7 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (adminUser?.mode !== 'LIVE' || !adminUser.token || activeTab !== 'mock_videos') {
+    if (adminUser?.mode !== 'LIVE' || !adminUser.token) {
       return;
     }
     const token = adminUser.token;
@@ -446,7 +279,7 @@ export default function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [adminUser, activeTab]);
+  }, [adminUser]);
 
   function stopWatchingLive() {
     if (watchPollRef.current != null) {
@@ -461,6 +294,7 @@ export default function App() {
       }
       peerConnRef.current = null;
     }
+    liveStreamRef.current = null;
     if (liveVideoRef.current) {
       liveVideoRef.current.srcObject = null;
     }
@@ -475,7 +309,7 @@ export default function App() {
     const token = adminUser.token;
     const watchSessionId = `watch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setWatchingLoginId(targetLoginId);
-    setWatchStatus('Connecting to candidate live camera & mic...');
+    setWatchStatus('Connecting to live WebRTC video + audio stream...');
 
     try {
       const pc = new RTCPeerConnection({
@@ -483,6 +317,8 @@ export default function App() {
           { urls: 'stun:stun.l.google.com:19302' },
           { urls: 'stun:stun1.l.google.com:19302' },
           { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun3.l.google.com:19302' },
+          { urls: 'stun:stun.cloudflare.com:3478' },
         ],
       });
       peerConnRef.current = pc;
@@ -491,6 +327,7 @@ export default function App() {
       pc.addTransceiver('audio', { direction: 'recvonly' });
 
       const remoteStream = new MediaStream();
+      liveStreamRef.current = remoteStream;
       pc.ontrack = (event) => {
         if (event.streams && event.streams[0]) {
           event.streams[0].getTracks().forEach((t) => remoteStream.addTrack(t));
@@ -501,7 +338,7 @@ export default function App() {
           liveVideoRef.current.srcObject = remoteStream;
           void liveVideoRef.current.play().catch(() => {});
         }
-        setWatchStatus('LIVE VIDEO + AUDIO CONNECTED');
+        setWatchStatus('LIVE VIDEO + AUDIO STREAMING');
       };
 
       pc.onconnectionstatechange = () => {
@@ -936,41 +773,28 @@ export default function App() {
           passed?: boolean;
           feedback?: string;
           recordingUrl?: string;
-          snapshotsJson?: string;
           completedAt?: string;
         }>;
         setMockRecordings(
-          liveMocks.map((m) => {
-            let parsedSnapshots: SnapshotFrame[] = [];
-            if (m.snapshotsJson) {
-              try {
-                const raw = JSON.parse(m.snapshotsJson) as SnapshotFrame[];
-                if (Array.isArray(raw)) parsedSnapshots = raw;
-              } catch {
-                parsedSnapshots = [];
-              }
-            }
-            return {
-              id: m.id,
-              candidateName: m.candidate?.user?.fullName ?? 'Candidate',
-              loginId: m.candidate?.user?.loginId ?? '',
-              bankName: m.candidate?.bank?.name ?? 'HDFC Bank',
-              evaluationMode: m.evaluationMode ?? 'OLLAMA',
-              communicationScore: Number(m.communicationScore ?? 0),
-              domainScore: Number(m.domainScore ?? 0),
-              confidenceScore: Number(m.confidenceScore ?? 0),
-              overallScore: Number(m.overallScore ?? 0),
-              passed: Boolean(m.passed),
-              feedback: m.feedback,
-              recordingUrl: m.recordingUrl
-                ? m.recordingUrl.startsWith('/')
-                  ? `${apiOrigin}${m.recordingUrl}`
-                  : m.recordingUrl
-                : undefined,
-              snapshots: parsedSnapshots,
-              completedAt: m.completedAt ?? '',
-            };
-          })
+          liveMocks.map((m) => ({
+            id: m.id,
+            candidateName: m.candidate?.user?.fullName ?? 'Candidate',
+            loginId: m.candidate?.user?.loginId ?? '',
+            bankName: m.candidate?.bank?.name ?? 'HDFC Bank',
+            evaluationMode: m.evaluationMode ?? 'OLLAMA',
+            communicationScore: Number(m.communicationScore ?? 0),
+            domainScore: Number(m.domainScore ?? 0),
+            confidenceScore: Number(m.confidenceScore ?? 0),
+            overallScore: Number(m.overallScore ?? 0),
+            passed: Boolean(m.passed),
+            feedback: m.feedback,
+            recordingUrl: m.recordingUrl
+              ? m.recordingUrl.startsWith('/')
+                ? `${apiOrigin}${m.recordingUrl}`
+                : m.recordingUrl
+              : undefined,
+            completedAt: m.completedAt ?? '',
+          }))
         );
       }
       if (mqRes.ok) {
@@ -2662,8 +2486,8 @@ export default function App() {
                             <div
                               style={{
                                 width: '100%',
-                                marginTop: 12,
-                                background: '#020617',
+                                marginTop: 14,
+                                background: '#000',
                                 borderRadius: 12,
                                 overflow: 'hidden',
                                 border: '2px solid #ef4444',
@@ -2673,26 +2497,38 @@ export default function App() {
                                 className="row"
                                 style={{
                                   justifyContent: 'space-between',
-                                  padding: '8px 14px',
-                                  background: '#1e293b',
+                                  padding: '10px 14px',
+                                  background: '#0f172a',
                                   fontSize: 12,
                                 }}
                               >
-                                <span style={{ color: '#f87171', fontWeight: 700 }}>
-                                  ● {watchStatus || 'Connecting...'}
+                                <span style={{ color: '#ef4444', fontWeight: 800 }}>
+                                  ● LIVE STREAM • {watchStatus || 'Connecting...'}
                                 </span>
-                                <span style={{ color: '#94a3b8' }}>
-                                  Real-Time WebRTC Stream (Video + Voice)
-                                </span>
+                                <div className="row" style={{ gap: 8 }}>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline"
+                                    style={{ padding: '4px 10px', fontSize: 11.5 }}
+                                    onClick={() => startWatchingLive(s.loginId)}
+                                  >
+                                    Reconnect
+                                  </button>
+                                  <span style={{ color: '#94a3b8' }}>
+                                    YouTube-Style Real-Time Stream
+                                  </span>
+                                </div>
                               </div>
                               <video
-                                ref={liveVideoRef}
+                                ref={attachLiveVideoEl}
                                 autoPlay
                                 playsInline
                                 controls
+                                poster={s.snapshotBase64 ? toSnapshotSrc(s.snapshotBase64) : undefined}
                                 style={{
                                   width: '100%',
-                                  maxHeight: 360,
+                                  aspectRatio: '16 / 9',
+                                  maxHeight: 420,
                                   background: '#000',
                                   display: 'block',
                                 }}
@@ -2781,22 +2617,24 @@ export default function App() {
                           </span>
                         </div>
 
-                        {item.recordingUrl && (
+                        {item.recordingUrl ? (
                           <div
                             style={{
-                              background: '#0f172a',
-                              borderRadius: 10,
+                              background: '#000',
+                              borderRadius: 12,
                               overflow: 'hidden',
                               border: '1px solid #1e293b',
                             }}
                           >
                             <video
                               controls
+                              playsInline
                               preload="metadata"
                               src={item.recordingUrl}
                               style={{
                                 width: '100%',
-                                maxHeight: 280,
+                                aspectRatio: '16 / 9',
+                                maxHeight: 340,
                                 display: 'block',
                                 background: '#000',
                               }}
@@ -2804,13 +2642,13 @@ export default function App() {
                             <div
                               className="row"
                               style={{
-                                padding: '8px 12px',
+                                padding: '9px 14px',
                                 justifyContent: 'space-between',
-                                background: '#1e293b',
+                                background: '#0f172a',
                               }}
                             >
-                              <span style={{ fontSize: 12, color: '#cbd5e1' }}>
-                                Recorded Camera + Audio
+                              <span style={{ fontSize: 12, color: '#cbd5e1', fontWeight: 600 }}>
+                                Full Continuous Video + Audio Recording
                               </span>
                               <a
                                 href={item.recordingUrl}
@@ -2827,25 +2665,19 @@ export default function App() {
                               </a>
                             </div>
                           </div>
-                        )}
-
-                        {item.snapshots.length > 0 ? (
-                          <SnapshotTimelapsePlayer snapshots={item.snapshots} />
                         ) : (
-                          !item.recordingUrl && (
-                            <div
-                              style={{
-                                padding: '10px 14px',
-                                borderRadius: 10,
-                                background: '#f8fafc',
-                                border: '1px solid #e2e8f0',
-                                fontSize: 12.5,
-                                color: '#64748b',
-                              }}
-                            >
-                              No video or 3s camera snapshots were attached to this attempt.
-                            </div>
-                          )
+                          <div
+                            style={{
+                              padding: '10px 14px',
+                              borderRadius: 10,
+                              background: '#f8fafc',
+                              border: '1px solid #e2e8f0',
+                              fontSize: 12.5,
+                              color: '#64748b',
+                            }}
+                          >
+                            No video uploaded for this earlier attempt — complete a new interview on the latest build to watch full video playback.
+                          </div>
                         )}
 
                         {item.feedback && (

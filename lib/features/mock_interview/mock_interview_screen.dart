@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/training_models.dart';
@@ -58,8 +59,8 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
 
   final List<Map<String, String>> _history = [];
   final Map<String, String> _qaTranscript = {};
-  final List<Map<String, dynamic>> _capturedSnapshots = [];
-  bool _isCapturingFrame = false;
+  String? _initialPosterBase64;
+  bool _posterSent = false;
 
   Timer? _callClockTimer;
   Timer? _answerElapsedTimer;
@@ -129,12 +130,20 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       _localRenderer.srcObject = stream;
 
       bool recordingStarted = false;
-      if (!kIsWeb) {
+      final recorder = MediaRecorder();
+      if (kIsWeb) {
+        try {
+          recorder.startWeb(stream, mimeType: 'video/webm');
+          _mediaRecorder = recorder;
+          recordingStarted = true;
+        } catch (_) {
+          recordingStarted = false;
+        }
+      } else {
         try {
           final dir = await getTemporaryDirectory();
           final path =
               '${dir.path}/fic_mock_${DateTime.now().millisecondsSinceEpoch}.mp4';
-          final recorder = MediaRecorder();
           final videoTrack = stream.getVideoTracks().isNotEmpty
               ? stream.getVideoTracks().first
               : null;
@@ -149,6 +158,18 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
         } catch (_) {
           recordingStarted = false;
         }
+      }
+
+      // Capture one clean poster thumbnail before interview begins
+      if (stream.getVideoTracks().isNotEmpty) {
+        try {
+          final buf = await stream.getVideoTracks().first.captureFrame();
+          final b = buf.asUint8List();
+          if (b.isNotEmpty && b.length < 400000) {
+            _initialPosterBase64 = base64Encode(b);
+            _posterSent = false;
+          }
+        } catch (_) {}
       }
 
       if (!mounted) return;
@@ -186,6 +207,8 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
           {'urls': 'stun:stun.l.google.com:19302'},
           {'urls': 'stun:stun1.l.google.com:19302'},
           {'urls': 'stun:stun2.l.google.com:19302'},
+          {'urls': 'stun:stun3.l.google.com:19302'},
+          {'urls': 'stun:stun.cloudflare.com:3478'},
         ],
       });
       _peerConnection = pc;
@@ -242,54 +265,27 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     }
   }
 
-  Future<String?> _captureCameraSnapshotBase64() async {
-    if (_isCapturingFrame || _localStream == null) return null;
-    final videoTracks = _localStream!.getVideoTracks();
-    if (videoTracks.isEmpty) return null;
-    _isCapturingFrame = true;
-    try {
-      final buffer = await videoTracks.first.captureFrame();
-      final bytes = buffer.asUint8List();
-      if (bytes.isEmpty || bytes.length > 400000) return null;
-      final b64 = base64Encode(bytes);
-      final dataUrl = b64.startsWith('iVBOR')
-          ? 'data:image/png;base64,$b64'
-          : 'data:image/jpeg;base64,$b64';
-      if (_capturedSnapshots.length >= 25) {
-        _capturedSnapshots.removeAt(1);
-      }
-      _capturedSnapshots.add({
-        'sec': _callSecondsElapsed,
-        'turn': _currentTurn,
-        'dataUrl': dataUrl,
-      });
-      return b64;
-    } catch (_) {
-      return null;
-    } finally {
-      _isCapturingFrame = false;
-    }
-  }
-
   Future<void> _pushLiveMonitorStatus() async {
     if (!widget.controller.isLiveMode) return;
     if (_phase == _CallPhase.lobby || _phase == _CallPhase.completed) return;
-    final snapB64 = await _captureCameraSnapshotBase64();
+    final snap = !_posterSent ? _initialPosterBase64 : null;
+    if (snap != null) _posterSent = true;
     await widget.controller.apiClient.sendLiveInterviewStatus(
       currentTurn: _currentTurn,
       maxTurns: _maxTurns,
       currentQuestion: _currentAiPrompt,
       phase: _phase.name.toUpperCase(),
       elapsedSeconds: _callSecondsElapsed,
-      recordingVideo: _isRecordingVideo || _capturedSnapshots.isNotEmpty,
-      snapshotBase64: snapB64,
+      recordingVideo: _isRecordingVideo,
+      snapshotBase64: snap,
     );
   }
 
   Future<void> _joinLiveInterview() async {
     _history.clear();
     _qaTranscript.clear();
-    _capturedSnapshots.clear();
+    _initialPosterBase64 = null;
+    _posterSent = false;
     _currentTurn = 0;
     _maxTurns = _defaultMaxTurns;
     _callSecondsElapsed = 0;
@@ -451,14 +447,13 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     if (mounted) {
       setState(() {
         _evaluatingStatus = recordingUrl != null
-            ? 'Video uploaded! Saving interview scorecard...'
-            : 'Saving ${_capturedSnapshots.length} interview snapshots & scorecard...';
+            ? 'Full video uploaded! Saving interview scorecard...'
+            : 'Saving interview scorecard...';
       });
     }
     await widget.controller.evaluateConversationalTranscript(
       _qaTranscript,
       recordingUrl: recordingUrl,
-      snapshots: List<Map<String, dynamic>>.from(_capturedSnapshots),
     );
     if (widget.controller.isLiveMode) {
       unawaited(widget.controller.apiClient.clearLiveInterviewStatus());
@@ -472,10 +467,38 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
   Future<String?> _stopAndUploadRecording() async {
     if (_mediaRecorder == null || !_isRecordingVideo) return null;
     try {
-      await _mediaRecorder!.stop();
+      final stopResult = await _mediaRecorder!.stop();
       _isRecordingVideo = false;
       _mediaRecorder = null;
       if (!widget.controller.isLiveMode) return null;
+
+      final loginTag = (widget.controller.candidate?.loginId ?? 'candidate')
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9_-]'), '_');
+
+      if (kIsWeb) {
+        final blobUrl = stopResult?.toString() ?? '';
+        if (blobUrl.isEmpty) return null;
+        final res = await http.get(Uri.parse(blobUrl));
+        final bytes = res.bodyBytes;
+        if (bytes.isEmpty) return null;
+        final mb = (bytes.length / (1024 * 1024)).toStringAsFixed(1);
+        if (mounted) {
+          setState(
+            () => _evaluatingStatus = 'Uploading full interview video ($mb MB)...',
+          );
+        }
+        final fileName =
+            '${loginTag}_mock_${DateTime.now().millisecondsSinceEpoch}.webm';
+        return await widget.controller.apiClient.uploadCandidateMediaBytes(
+          bytes: bytes,
+          fileName: fileName,
+          category: 'mock_interview',
+        );
+      }
+
+      // Give Android VideoFileRenderer a brief moment to finalize the MP4 moov atom on disk
+      await Future<void>.delayed(const Duration(milliseconds: 900));
       final path = _recordingFilePath;
       if (path == null || path.isEmpty) return null;
 
@@ -487,12 +510,9 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       final mb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
       if (mounted) {
         setState(
-          () => _evaluatingStatus = 'Uploading recorded video ($mb MB)...',
+          () => _evaluatingStatus = 'Uploading full interview video ($mb MB)...',
         );
       }
-      final loginTag = (widget.controller.candidate?.loginId ?? 'candidate')
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9_-]'), '_');
       final fileName =
           '${loginTag}_mock_${DateTime.now().millisecondsSinceEpoch}.mp4';
 
