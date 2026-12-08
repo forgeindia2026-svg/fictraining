@@ -208,7 +208,8 @@ public class MockInterviewAiService {
     public MockInterview evaluateAndRecord(
             String loginId,
             Map<String, String> questionAnswers,
-            String recordingUrl) {
+            String recordingUrl,
+            String snapshotsJson) {
         CandidateProfile candidate = workflowService.getByLoginId(loginId);
         InterviewEvaluationResult result;
 
@@ -248,6 +249,7 @@ public class MockInterviewAiService {
                 result.feedback(),
                 result.evaluationMode(),
                 analysisJson,
-                recordingUrl);
+                recordingUrl,
+                snapshotsJson);
     }
 }

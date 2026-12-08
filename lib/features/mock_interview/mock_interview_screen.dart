@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show File;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -57,6 +58,8 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
 
   final List<Map<String, String>> _history = [];
   final Map<String, String> _qaTranscript = {};
+  final List<Map<String, dynamic>> _capturedSnapshots = [];
+  bool _isCapturingFrame = false;
 
   Timer? _callClockTimer;
   Timer? _answerElapsedTimer;
@@ -239,22 +242,54 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
     }
   }
 
+  Future<String?> _captureCameraSnapshotBase64() async {
+    if (_isCapturingFrame || _localStream == null) return null;
+    final videoTracks = _localStream!.getVideoTracks();
+    if (videoTracks.isEmpty) return null;
+    _isCapturingFrame = true;
+    try {
+      final buffer = await videoTracks.first.captureFrame();
+      final bytes = buffer.asUint8List();
+      if (bytes.isEmpty || bytes.length > 400000) return null;
+      final b64 = base64Encode(bytes);
+      final dataUrl = b64.startsWith('iVBOR')
+          ? 'data:image/png;base64,$b64'
+          : 'data:image/jpeg;base64,$b64';
+      if (_capturedSnapshots.length >= 25) {
+        _capturedSnapshots.removeAt(1);
+      }
+      _capturedSnapshots.add({
+        'sec': _callSecondsElapsed,
+        'turn': _currentTurn,
+        'dataUrl': dataUrl,
+      });
+      return b64;
+    } catch (_) {
+      return null;
+    } finally {
+      _isCapturingFrame = false;
+    }
+  }
+
   Future<void> _pushLiveMonitorStatus() async {
     if (!widget.controller.isLiveMode) return;
     if (_phase == _CallPhase.lobby || _phase == _CallPhase.completed) return;
+    final snapB64 = await _captureCameraSnapshotBase64();
     await widget.controller.apiClient.sendLiveInterviewStatus(
       currentTurn: _currentTurn,
       maxTurns: _maxTurns,
       currentQuestion: _currentAiPrompt,
       phase: _phase.name.toUpperCase(),
       elapsedSeconds: _callSecondsElapsed,
-      recordingVideo: _isRecordingVideo,
+      recordingVideo: _isRecordingVideo || _capturedSnapshots.isNotEmpty,
+      snapshotBase64: snapB64,
     );
   }
 
   Future<void> _joinLiveInterview() async {
     _history.clear();
     _qaTranscript.clear();
+    _capturedSnapshots.clear();
     _currentTurn = 0;
     _maxTurns = _defaultMaxTurns;
     _callSecondsElapsed = 0;
@@ -417,12 +452,13 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
       setState(() {
         _evaluatingStatus = recordingUrl != null
             ? 'Video uploaded! Saving interview scorecard...'
-            : 'Saving interview scorecard...';
+            : 'Saving ${_capturedSnapshots.length} interview snapshots & scorecard...';
       });
     }
     await widget.controller.evaluateConversationalTranscript(
       _qaTranscript,
       recordingUrl: recordingUrl,
+      snapshots: List<Map<String, dynamic>>.from(_capturedSnapshots),
     );
     if (widget.controller.isLiveMode) {
       unawaited(widget.controller.apiClient.clearLiveInterviewStatus());

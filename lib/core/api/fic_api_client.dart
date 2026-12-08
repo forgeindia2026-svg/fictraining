@@ -217,6 +217,7 @@ class FicApiClient {
   Future<Map<String, dynamic>> evaluateMockInterviewWithAi(
     Map<String, String> questionAnswers, {
     String? recordingUrl,
+    List<Map<String, dynamic>>? snapshots,
   }) async {
     final res = await _client
         .post(
@@ -226,6 +227,8 @@ class FicApiClient {
             'questionAnswers': questionAnswers,
             if (recordingUrl != null && recordingUrl.isNotEmpty)
               'recordingUrl': recordingUrl,
+            if (snapshots != null && snapshots.isNotEmpty)
+              'snapshots': snapshots,
           }),
         )
         .timeout(const Duration(seconds: 95));

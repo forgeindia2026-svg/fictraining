@@ -726,12 +726,14 @@ class TrainingController extends ChangeNotifier {
   Future<MockInterviewResult> evaluateConversationalTranscript(
     Map<String, String> qaTranscript, {
     String? recordingUrl,
+    List<Map<String, dynamic>>? snapshots,
   }) async {
     if (_isLiveMode) {
       try {
         final data = await apiClient.evaluateMockInterviewWithAi(
           qaTranscript,
           recordingUrl: recordingUrl,
+          snapshots: snapshots,
         );
         _mockInterviewResult = _parseMockInterviewFromApi(data);
         _lastSyncMessage = 'Evaluated via ${_mockInterviewResult!.engineLabel}';

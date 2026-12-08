@@ -44,6 +44,9 @@ public class MockInterview {
     @Column(name = "recording_url", columnDefinition = "TEXT")
     private String recordingUrl;
 
+    @Column(name = "snapshots_json", columnDefinition = "TEXT")
+    private String snapshotsJson;
+
     @Column(name = "completed_at", nullable = false)
     private Instant completedAt = Instant.now();
 
@@ -69,6 +72,8 @@ public class MockInterview {
     public void setAnalysisJson(String analysisJson) { this.analysisJson = analysisJson; }
     public String getRecordingUrl() { return recordingUrl; }
     public void setRecordingUrl(String recordingUrl) { this.recordingUrl = recordingUrl; }
+    public String getSnapshotsJson() { return snapshotsJson; }
+    public void setSnapshotsJson(String snapshotsJson) { this.snapshotsJson = snapshotsJson; }
     public Instant getCompletedAt() { return completedAt; }
     public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
 }

@@ -25,6 +25,11 @@ public class LiveInterviewMonitorService {
             String snapshotBase64,
             Instant updatedAt) {}
 
+    public record SnapshotFrame(
+            int sec,
+            int turn,
+            String dataUrl) {}
+
     public static class WebRtcSignalBox {
         public String watchSessionId;
         public String offerSdp;
@@ -36,7 +41,10 @@ public class LiveInterviewMonitorService {
         public Instant updatedAt = Instant.now();
     }
 
+    private static final int MAX_STORED_FRAMES = 45;
+
     private final Map<String, LiveSession> activeSessions = new ConcurrentHashMap<>();
+    private final Map<String, List<SnapshotFrame>> sessionSnapshots = new ConcurrentHashMap<>();
     private final Map<String, WebRtcSignalBox> signalBoxes = new ConcurrentHashMap<>();
 
     public void updateSession(
@@ -56,6 +64,21 @@ public class LiveInterviewMonitorService {
                 ? snapshotBase64
                 : (existing != null ? existing.snapshotBase64() : null);
 
+        if (snapshotBase64 != null && !snapshotBase64.isBlank()) {
+            String dataUrl = toDataUrl(snapshotBase64.trim());
+            List<SnapshotFrame> frames = sessionSnapshots.computeIfAbsent(key, k -> new ArrayList<>());
+            synchronized (frames) {
+                if (frames.size() >= MAX_STORED_FRAMES) {
+                    // Thin alternating frames evenly to stay compact while preserving start..end
+                    for (int i = frames.size() - 2; i >= 1; i -= 2) {
+                        frames.remove(i);
+                        if (frames.size() < MAX_STORED_FRAMES) break;
+                    }
+                }
+                frames.add(new SnapshotFrame(Math.max(0, elapsedSeconds), currentTurn, dataUrl));
+            }
+        }
+
         activeSessions.put(
                 key,
                 new LiveSession(
@@ -72,9 +95,15 @@ public class LiveInterviewMonitorService {
                         Instant.now()));
     }
 
+    public List<SnapshotFrame> consumeSnapshots(String loginId) {
+        List<SnapshotFrame> removed = sessionSnapshots.remove(normalize(loginId));
+        return removed == null ? List.of() : List.copyOf(removed);
+    }
+
     public void removeSession(String loginId) {
         String key = normalize(loginId);
         activeSessions.remove(key);
+        sessionSnapshots.remove(key);
         signalBoxes.remove(key);
     }
 
@@ -84,6 +113,12 @@ public class LiveInterviewMonitorService {
         return activeSessions.values().stream()
                 .sorted(Comparator.comparing(LiveSession::updatedAt).reversed())
                 .toList();
+    }
+
+    private String toDataUrl(String raw) {
+        if (raw.startsWith("data:image/")) return raw;
+        if (raw.startsWith("iVBOR")) return "data:image/png;base64," + raw;
+        return "data:image/jpeg;base64," + raw;
     }
 
     // --- WebRTC Signaling (Admin <-> Candidate) ---

@@ -1,5 +1,6 @@
 package com.fic.training.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fic.training.entity.*;
 import com.fic.training.repository.*;
 import com.fic.training.service.CandidateWorkflowService;
@@ -35,6 +36,7 @@ public class CandidateController {
     private final LiveInterviewMonitorService liveMonitorService;
     private final MockInterviewAiService mockInterviewAiService;
     private final NeuralTtsService neuralTtsService;
+    private final ObjectMapper objectMapper;
     private final TrainingModuleRepository moduleRepo;
     private final AssessmentAttemptRepository attemptRepo;
     private final MockInterviewRepository mockRepo;
@@ -49,6 +51,7 @@ public class CandidateController {
             LiveInterviewMonitorService liveMonitorService,
             MockInterviewAiService mockInterviewAiService,
             NeuralTtsService neuralTtsService,
+            ObjectMapper objectMapper,
             TrainingModuleRepository moduleRepo,
             AssessmentAttemptRepository attemptRepo,
             MockInterviewRepository mockRepo,
@@ -61,6 +64,7 @@ public class CandidateController {
         this.liveMonitorService = liveMonitorService;
         this.mockInterviewAiService = mockInterviewAiService;
         this.neuralTtsService = neuralTtsService;
+        this.objectMapper = objectMapper;
         this.moduleRepo = moduleRepo;
         this.attemptRepo = attemptRepo;
         this.mockRepo = mockRepo;
@@ -79,7 +83,8 @@ public class CandidateController {
             String evaluationMode) {}
     public record AiEvaluateInterviewRequest(
             Map<String, String> questionAnswers,
-            String recordingUrl) {}
+            String recordingUrl,
+            List<Map<String, Object>> snapshots) {}
     public record LiveStatusRequest(
             int currentTurn,
             int maxTurns,
@@ -246,9 +251,19 @@ public class CandidateController {
         if (req.questionAnswers() == null || req.questionAnswers().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "questionAnswers must not be empty");
         }
+        List<LiveInterviewMonitorService.SnapshotFrame> serverFrames =
+                liveMonitorService.consumeSnapshots(auth.getName());
+        String snapshotsJson = null;
+        try {
+            if (!serverFrames.isEmpty()) {
+                snapshotsJson = objectMapper.writeValueAsString(serverFrames);
+            } else if (req.snapshots() != null && !req.snapshots().isEmpty()) {
+                snapshotsJson = objectMapper.writeValueAsString(req.snapshots());
+            }
+        } catch (Exception ignored) {}
         liveMonitorService.removeSession(auth.getName());
         return mockInterviewAiService.evaluateAndRecord(
-                auth.getName(), req.questionAnswers(), req.recordingUrl());
+                auth.getName(), req.questionAnswers(), req.recordingUrl(), snapshotsJson);
     }
 
     @PostMapping("/media/presigned-upload")

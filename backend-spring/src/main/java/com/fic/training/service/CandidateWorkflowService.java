@@ -150,7 +150,7 @@ public class CandidateWorkflowService {
             String feedback,
             String evaluationMode) {
         return submitMockInterview(
-                loginId, communicationScore, domainScore, confidenceScore, feedback, evaluationMode, null, null);
+                loginId, communicationScore, domainScore, confidenceScore, feedback, evaluationMode, null, null, null);
     }
 
     @Transactional
@@ -162,7 +162,8 @@ public class CandidateWorkflowService {
             String feedback,
             String evaluationMode,
             String analysisJson,
-            String recordingUrl) {
+            String recordingUrl,
+            String snapshotsJson) {
         CandidateProfile c = getByLoginId(loginId);
         if (c.getCurrentStage().ordinal() < TrainingStage.MOCK_INTERVIEW.ordinal()) {
             throw new IllegalStateException("Complete Self Introduction to unlock Mock Interview.");
@@ -184,6 +185,9 @@ public class CandidateWorkflowService {
         mi.setAnalysisJson(analysisJson);
         if (recordingUrl != null && !recordingUrl.trim().isEmpty()) {
             mi.setRecordingUrl(recordingUrl.trim());
+        }
+        if (snapshotsJson != null && !snapshotsJson.trim().isEmpty()) {
+            mi.setSnapshotsJson(snapshotsJson);
         }
         mockRepo.save(mi);
 

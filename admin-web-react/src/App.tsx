@@ -4,10 +4,14 @@ import {
   BookOpen,
   Building2,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   FileCheck2,
   LayoutDashboard,
   LogOut,
+  Pause,
+  Play,
   Plus,
   Trash2,
   UploadCloud,
@@ -39,6 +43,12 @@ type NavTab =
   | 'grooming'
   | 'nism';
 
+interface SnapshotFrame {
+  sec: number;
+  turn?: number;
+  dataUrl: string;
+}
+
 interface MockInterviewRecord {
   id: string;
   candidateName: string;
@@ -52,7 +62,180 @@ interface MockInterviewRecord {
   passed: boolean;
   feedback?: string;
   recordingUrl?: string;
+  snapshots: SnapshotFrame[];
   completedAt: string;
+}
+
+function toSnapshotSrc(raw: string): string {
+  if (!raw) return '';
+  if (raw.startsWith('data:image/')) return raw;
+  if (raw.startsWith('iVBOR')) return `data:image/png;base64,${raw}`;
+  return `data:image/jpeg;base64,${raw}`;
+}
+
+function SnapshotTimelapsePlayer({ snapshots }: { snapshots: SnapshotFrame[] }) {
+  const [idx, setIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    if (!playing || snapshots.length <= 1) return;
+    const t = window.setInterval(() => {
+      setIdx((prev) => (prev + 1 >= snapshots.length ? 0 : prev + 1));
+    }, 700);
+    return () => window.clearInterval(t);
+  }, [playing, snapshots.length]);
+
+  if (!snapshots.length) return null;
+  const safeIdx = idx < snapshots.length ? idx : 0;
+  const current = snapshots[safeIdx];
+  const mins = String(Math.floor(current.sec / 60)).padStart(2, '0');
+  const secs = String(current.sec % 60).padStart(2, '0');
+
+  return (
+    <div
+      style={{
+        background: '#0f172a',
+        borderRadius: 10,
+        overflow: 'hidden',
+        border: '1px solid #1e293b',
+      }}
+    >
+      <div style={{ position: 'relative', background: '#020617' }}>
+        <img
+          src={toSnapshotSrc(current.dataUrl)}
+          alt={`Interview snapshot ${safeIdx + 1}`}
+          style={{
+            width: '100%',
+            height: 240,
+            objectFit: 'contain',
+            display: 'block',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            top: 10,
+            left: 10,
+            background: 'rgba(15, 23, 42, 0.8)',
+            color: '#fff',
+            fontSize: 11,
+            fontWeight: 700,
+            padding: '4px 9px',
+            borderRadius: 6,
+          }}
+        >
+          ● 3s CAPTURE • {mins}:{secs}
+          {current.turn ? ` • Q${current.turn}` : ''}
+        </div>
+        <div
+          style={{
+            position: 'absolute',
+            top: 10,
+            right: 10,
+            background: 'rgba(37, 99, 235, 0.9)',
+            color: '#fff',
+            fontSize: 11,
+            fontWeight: 700,
+            padding: '4px 9px',
+            borderRadius: 6,
+          }}
+        >
+          Frame {safeIdx + 1} / {snapshots.length}
+        </div>
+      </div>
+      <div
+        className="row"
+        style={{
+          padding: '8px 12px',
+          justifyContent: 'space-between',
+          background: '#1e293b',
+        }}
+      >
+        <div className="row" style={{ gap: 6 }}>
+          <button
+            type="button"
+            className="btn"
+            style={{
+              padding: '5px 10px',
+              background: '#2563eb',
+              color: '#fff',
+              fontSize: 12,
+            }}
+            onClick={() => setPlaying((p) => !p)}
+          >
+            {playing ? <Pause size={13} /> : <Play size={13} />}
+            {playing ? 'Pause' : 'Play 3s Timelapse'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ padding: '4px 8px', fontSize: 12 }}
+            onClick={() => {
+              setPlaying(false);
+              setIdx((prev) => (prev - 1 + snapshots.length) % snapshots.length);
+            }}
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ padding: '4px 8px', fontSize: 12 }}
+            onClick={() => {
+              setPlaying(false);
+              setIdx((prev) => (prev + 1) % snapshots.length);
+            }}
+          >
+            <ChevronRight size={14} />
+          </button>
+        </div>
+        <span style={{ fontSize: 11.5, color: '#cbd5e1' }}>
+          {snapshots.length} Frames Captured
+        </span>
+      </div>
+      <div
+        style={{
+          display: 'flex',
+          gap: 6,
+          padding: '8px 10px',
+          overflowX: 'auto',
+          background: '#091e3a',
+        }}
+      >
+        {snapshots.map((snap, i) => (
+          <button
+            key={i}
+            type="button"
+            onClick={() => {
+              setPlaying(false);
+              setIdx(i);
+            }}
+            style={{
+              border: i === safeIdx ? '2px solid #38bdf8' : '1px solid #334155',
+              borderRadius: 6,
+              padding: 0,
+              overflow: 'hidden',
+              cursor: 'pointer',
+              flexShrink: 0,
+              background: '#000',
+            }}
+          >
+            <img
+              src={toSnapshotSrc(snap.dataUrl)}
+              alt={`Thumb ${i + 1}`}
+              style={{
+                width: 48,
+                height: 38,
+                objectFit: 'cover',
+                display: 'block',
+                opacity: i === safeIdx ? 1 : 0.65,
+              }}
+            />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 interface MockQuestionItem {
@@ -753,28 +936,41 @@ export default function App() {
           passed?: boolean;
           feedback?: string;
           recordingUrl?: string;
+          snapshotsJson?: string;
           completedAt?: string;
         }>;
         setMockRecordings(
-          liveMocks.map((m) => ({
-            id: m.id,
-            candidateName: m.candidate?.user?.fullName ?? 'Candidate',
-            loginId: m.candidate?.user?.loginId ?? '',
-            bankName: m.candidate?.bank?.name ?? 'HDFC Bank',
-            evaluationMode: m.evaluationMode ?? 'OLLAMA',
-            communicationScore: Number(m.communicationScore ?? 0),
-            domainScore: Number(m.domainScore ?? 0),
-            confidenceScore: Number(m.confidenceScore ?? 0),
-            overallScore: Number(m.overallScore ?? 0),
-            passed: Boolean(m.passed),
-            feedback: m.feedback,
-            recordingUrl: m.recordingUrl
-              ? m.recordingUrl.startsWith('/')
-                ? `${apiOrigin}${m.recordingUrl}`
-                : m.recordingUrl
-              : undefined,
-            completedAt: m.completedAt ?? '',
-          }))
+          liveMocks.map((m) => {
+            let parsedSnapshots: SnapshotFrame[] = [];
+            if (m.snapshotsJson) {
+              try {
+                const raw = JSON.parse(m.snapshotsJson) as SnapshotFrame[];
+                if (Array.isArray(raw)) parsedSnapshots = raw;
+              } catch {
+                parsedSnapshots = [];
+              }
+            }
+            return {
+              id: m.id,
+              candidateName: m.candidate?.user?.fullName ?? 'Candidate',
+              loginId: m.candidate?.user?.loginId ?? '',
+              bankName: m.candidate?.bank?.name ?? 'HDFC Bank',
+              evaluationMode: m.evaluationMode ?? 'OLLAMA',
+              communicationScore: Number(m.communicationScore ?? 0),
+              domainScore: Number(m.domainScore ?? 0),
+              confidenceScore: Number(m.confidenceScore ?? 0),
+              overallScore: Number(m.overallScore ?? 0),
+              passed: Boolean(m.passed),
+              feedback: m.feedback,
+              recordingUrl: m.recordingUrl
+                ? m.recordingUrl.startsWith('/')
+                  ? `${apiOrigin}${m.recordingUrl}`
+                  : m.recordingUrl
+                : undefined,
+              snapshots: parsedSnapshots,
+              completedAt: m.completedAt ?? '',
+            };
+          })
         );
       }
       if (mqRes.ok) {
@@ -2357,7 +2553,7 @@ export default function App() {
                         >
                           {s.snapshotBase64 ? (
                             <img
-                              src={`data:image/jpeg;base64,${s.snapshotBase64}`}
+                              src={toSnapshotSrc(s.snapshotBase64)}
                               alt={s.candidateName}
                               style={{
                                 width: 104,
@@ -2585,7 +2781,7 @@ export default function App() {
                           </span>
                         </div>
 
-                        {item.recordingUrl ? (
+                        {item.recordingUrl && (
                           <div
                             style={{
                               background: '#0f172a',
@@ -2631,19 +2827,25 @@ export default function App() {
                               </a>
                             </div>
                           </div>
+                        )}
+
+                        {item.snapshots.length > 0 ? (
+                          <SnapshotTimelapsePlayer snapshots={item.snapshots} />
                         ) : (
-                          <div
-                            style={{
-                              padding: '10px 14px',
-                              borderRadius: 10,
-                              background: '#f8fafc',
-                              border: '1px solid #e2e8f0',
-                              fontSize: 12.5,
-                              color: '#64748b',
-                            }}
-                          >
-                            No video file was attached to this attempt.
-                          </div>
+                          !item.recordingUrl && (
+                            <div
+                              style={{
+                                padding: '10px 14px',
+                                borderRadius: 10,
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                fontSize: 12.5,
+                                color: '#64748b',
+                              }}
+                            >
+                              No video or 3s camera snapshots were attached to this attempt.
+                            </div>
+                          )
                         )}
 
                         {item.feedback && (
