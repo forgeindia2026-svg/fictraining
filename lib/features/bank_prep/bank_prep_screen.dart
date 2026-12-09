@@ -27,8 +27,24 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
       builder: (context, _) {
         final bank = widget.controller.candidate!.bank;
         final allModules = widget.controller.bankPrepModules;
+        final distinctDays =
+            allModules.map((m) => m.dayNumber).toSet().toList()..sort();
+        final activeDay = distinctDays.contains(_selectedDay)
+            ? _selectedDay
+            : (distinctDays.isNotEmpty ? distinctDays.first : 1);
         final dayModules =
-            allModules.where((m) => m.dayNumber == _selectedDay).toList();
+            allModules.where((m) => m.dayNumber == activeDay).toList();
+
+        String dayLabelFor(int dayNum) {
+          for (final m in allModules) {
+            if (m.dayNumber == dayNum &&
+                m.dayTitle != null &&
+                m.dayTitle!.trim().isNotEmpty) {
+              return 'Day $dayNum • ${m.dayTitle!.trim()}';
+            }
+          }
+          return 'Day $dayNum';
+        }
 
         return Scaffold(
           appBar: AppBar(
@@ -61,30 +77,26 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Day 1 / Day 2 Segmented Selector
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
+              // Dynamic Multi-Day Selector (Admin-Controlled Unlimited Days & Custom Names)
+              if (distinctDays.isNotEmpty) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < distinctDays.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        _DayTabPill(
+                          label: dayLabelFor(distinctDays[i]),
+                          selected: activeDay == distinctDays[i],
+                          onTap: () =>
+                              setState(() => _selectedDay = distinctDays[i]),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    _DayTabPill(
-                      label: 'Day 1 • Foundations',
-                      selected: _selectedDay == 1,
-                      onTap: () => setState(() => _selectedDay = 1),
-                    ),
-                    _DayTabPill(
-                      label: 'Day 2 • Sales & Ops',
-                      selected: _selectedDay == 2,
-                      onTap: () => setState(() => _selectedDay = 2),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
+              ],
 
               // Rich Lesson Cards (Tap to open Full Interactive Lesson Player!)
               if (dayModules.isEmpty)
@@ -99,20 +111,20 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
                           color: AppColors.accentBlue,
                         ),
                         const SizedBox(height: 10),
-                        Text(
-                          'No Day $_selectedDay Videos or PDFs Uploaded Yet',
+                        const Text(
+                          'No Training Videos or PDFs Uploaded Yet',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w800,
                             color: AppColors.navy,
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(
-                          'Upload a Day $_selectedDay Video or PDF in the FIC Admin Portal (Live Mode), then tap Refresh below to load it immediately.',
+                        const Text(
+                          'Upload Day-wise Videos or PDFs in the FIC Admin Portal, then tap Refresh below to load them immediately.',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             color: AppColors.textSecondary,
                           ),
@@ -178,28 +190,30 @@ class _DayTabPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            gradient: selected
-                ? const LinearGradient(
-                    colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
-                  )
-                : null,
-            borderRadius: BorderRadius.circular(10),
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: selected
+              ? const LinearGradient(
+                  colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
+                )
+              : null,
+          color: selected ? null : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? Colors.transparent : AppColors.border,
           ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : AppColors.textSecondary,
-            ),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : AppColors.textSecondary,
           ),
         ),
       ),

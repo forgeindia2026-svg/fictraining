@@ -21,6 +21,9 @@ public class TrainingModule {
     @Column(name = "day_number", nullable = false)
     private int dayNumber = 1;
 
+    @Column(name = "day_title", length = 120)
+    private String dayTitle;
+
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -62,6 +65,8 @@ public class TrainingModule {
     public void setCategory(String category) { this.category = category; }
     public int getDayNumber() { return dayNumber; }
     public void setDayNumber(int dayNumber) { this.dayNumber = dayNumber; }
+    public String getDayTitle() { return dayTitle; }
+    public void setDayTitle(String dayTitle) { this.dayTitle = dayTitle; }
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
     public String getContentType() { return contentType; }

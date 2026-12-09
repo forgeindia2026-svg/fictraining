@@ -166,6 +166,7 @@ interface TrainingContentItem {
   id: string;
   bankName: string;
   dayNumber: number;
+  dayTitle?: string;
   category: 'BANK_PREP' | 'SELF_INTRO_GUIDE' | 'GROOMING_GUIDE' | 'NISM_MATERIAL';
   contentType: 'VIDEO' | 'PDF';
   title: string;
@@ -292,6 +293,7 @@ export default function App() {
     'BANK_PREP' | 'SELF_INTRO_GUIDE' | 'GROOMING_GUIDE' | 'NISM_MATERIAL'
   >('BANK_PREP');
   const [modDay, setModDay] = useState('1');
+  const [modDayTitle, setModDayTitle] = useState('');
   const [modType, setModType] = useState<'VIDEO' | 'PDF'>('VIDEO');
   const [modTitle, setModTitle] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -803,6 +805,7 @@ export default function App() {
           id: string;
           bank: { name: string };
           dayNumber: number;
+          dayTitle?: string;
           category:
             | 'BANK_PREP'
             | 'SELF_INTRO_GUIDE'
@@ -825,6 +828,7 @@ export default function App() {
             id: m.id,
             bankName: m.bank?.name ?? 'HDFC Bank',
             dayNumber: m.dayNumber,
+            dayTitle: m.dayTitle,
             category: m.category,
             contentType: m.contentType,
             title: m.title,
@@ -1072,7 +1076,10 @@ export default function App() {
         const formData = new FormData();
         formData.append('bankId', modBankId);
         formData.append('category', modCategory);
-        formData.append('dayNumber', modDay);
+        formData.append('dayNumber', String(Math.max(1, Number(modDay) || 1)));
+        if (modCategory === 'BANK_PREP' && modDayTitle.trim()) {
+          formData.append('dayTitle', modDayTitle.trim());
+        }
         formData.append('title', modTitle.trim());
         formData.append('contentType', modType);
         if (modCategory === 'BANK_PREP' && modDemoQ.trim()) {
@@ -1107,7 +1114,11 @@ export default function App() {
           {
             id: `mod-${Date.now()}`,
             bankName: bank.name,
-            dayNumber: Number(modDay) || 1,
+            dayNumber: Math.max(1, Number(modDay) || 1),
+            dayTitle:
+              modCategory === 'BANK_PREP' && modDayTitle.trim()
+                ? modDayTitle.trim()
+                : undefined,
             category: modCategory,
             contentType: modType,
             title: modTitle.trim(),
@@ -2058,8 +2069,8 @@ export default function App() {
               <div>
                 <h2>Training Videos &amp; PDF Materials</h2>
                 <p>
-                  Upload Day 1 &amp; Day 2 Video Lectures (MP4 / S3) and PDF Study
-                  Notes for each partner bank.
+                  Upload unlimited Day-wise Video Lectures (MP4) and PDF Study
+                  Notes with custom Day Names for each partner bank.
                 </p>
               </div>
             </div>
@@ -2122,7 +2133,9 @@ export default function App() {
                         )
                       }
                     >
-                      <option value="BANK_PREP">Day 1–2 Bank Preparation</option>
+                      <option value="BANK_PREP">
+                        Bank Preparation Course (Day-wise)
+                      </option>
                       <option value="SELF_INTRO_GUIDE">
                         Self Introduction Guide (How to Introduce)
                       </option>
@@ -2133,26 +2146,65 @@ export default function App() {
                     </select>
                   </div>
                   {modCategory === 'BANK_PREP' && (
-                    <div>
-                      <label
-                        style={{
-                          display: 'block',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          marginBottom: 5,
-                        }}
-                      >
-                        Training Day
-                      </label>
-                      <select
-                        className="select"
-                        value={modDay}
-                        onChange={(e) => setModDay(e.target.value)}
-                      >
-                        <option value="1">Day 1 — Foundations</option>
-                        <option value="2">Day 2 — Sales &amp; Ops</option>
-                      </select>
-                    </div>
+                    <>
+                      <div>
+                        <label
+                          style={{
+                            display: 'block',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            marginBottom: 5,
+                          }}
+                        >
+                          Training Day No. * (Unlimited Days)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          className="input"
+                          placeholder="e.g. 1, 2, 3, 4..."
+                          value={modDay}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setModDay(val);
+                            const num = Number(val);
+                            const selectedBank = banks.find((b) => b.id === modBankId);
+                            if (num >= 1 && selectedBank) {
+                              const existing = contentItems.find(
+                                (c) =>
+                                  c.category === 'BANK_PREP' &&
+                                  c.bankName === selectedBank.name &&
+                                  c.dayNumber === num &&
+                                  c.dayTitle
+                              );
+                              if (existing?.dayTitle) {
+                                setModDayTitle(existing.dayTitle);
+                              }
+                            }
+                          }}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label
+                          style={{
+                            display: 'block',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            marginBottom: 5,
+                          }}
+                        >
+                          Day Name / Topic (Custom)
+                        </label>
+                        <input
+                          className="input"
+                          placeholder="e.g. Banking Basics / Sales & Insurance"
+                          value={modDayTitle}
+                          onChange={(e) => setModDayTitle(e.target.value)}
+                        />
+                      </div>
+                    </>
                   )}
                   <div>
                     <label
@@ -2569,7 +2621,9 @@ export default function App() {
                       <td>{item.bankName}</td>
                       <td>
                         {item.category === 'BANK_PREP'
-                          ? `Day ${item.dayNumber} Prep`
+                          ? item.dayTitle
+                            ? `Day ${item.dayNumber} — ${item.dayTitle}`
+                            : `Day ${item.dayNumber}`
                           : item.category === 'SELF_INTRO_GUIDE'
                           ? 'Self Intro Guide'
                           : item.category === 'GROOMING_GUIDE'

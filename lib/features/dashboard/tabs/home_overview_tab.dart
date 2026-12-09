@@ -32,7 +32,9 @@ class HomeOverviewTab extends StatelessWidget {
       ...controller.bankPrepModules.map(
         (m) => _LessonItem(
           module: m,
-          badge: 'DAY ${m.dayNumber} • BANKING',
+          badge: m.dayTitle != null && m.dayTitle!.trim().isNotEmpty
+              ? 'DAY ${m.dayNumber} • ${m.dayTitle!.trim().toUpperCase()}'
+              : 'DAY ${m.dayNumber} • BANKING',
           accent: const Color(0xFF2563EB),
           icon: Icons.account_balance_rounded,
           stage: TrainingStage.bankPrep,
@@ -498,7 +500,7 @@ class HomeOverviewTab extends StatelessWidget {
   };
 
   String _stageTitle(TrainingStage s) => switch (s) {
-    TrainingStage.bankPrep => 'Day 1–2 Bank Preparation',
+    TrainingStage.bankPrep => controller.bankPrepStageLabel,
     TrainingStage.assessment => 'Bank Assessment Test',
     TrainingStage.selfIntro => 'Self Introduction Studio',
     TrainingStage.mockInterview => 'Live AI Video Mock Interview',
@@ -508,7 +510,7 @@ class HomeOverviewTab extends StatelessWidget {
   };
 
   String _stageHint(TrainingStage s, String bankName) => switch (s) {
-    TrainingStage.bankPrep => 'Finish Day 1 & Day 2 $bankName modules',
+    TrainingStage.bankPrep => 'Finish all $bankName preparation modules',
     TrainingStage.assessment => 'Score ≥ 70% to unlock next stage',
     TrainingStage.selfIntro => 'Prepare your 60s banking pitch',
     TrainingStage.mockInterview => 'Speak live with Priya AI HR Panel',

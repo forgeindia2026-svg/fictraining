@@ -37,6 +37,14 @@ class TrainingController extends ChangeNotifier {
   // Stage 1: Day 1-2 Bank Preparation Modules
   List<StudyModule> _bankPrepModules = _initialBankPrepModules();
   List<StudyModule> get bankPrepModules => List.unmodifiable(_bankPrepModules);
+
+  String get bankPrepStageLabel {
+    final days = _bankPrepModules.map((m) => m.dayNumber).toSet().toList()
+      ..sort();
+    if (days.isEmpty) return 'Bank Preparation Course';
+    if (days.length == 1) return 'Day ${days.first} Bank Preparation';
+    return 'Day ${days.first}–${days.last} Bank Preparation';
+  }
   bool _serverBankPrepCompleted = false;
 
   // Stage 2: Assessment
@@ -377,9 +385,11 @@ class TrainingController extends ChangeNotifier {
               );
             }
           }
+          final rawDayTitle = (m['dayTitle'] ?? '').toString().trim();
           return StudyModule(
             id: (m['id'] ?? title).toString(),
             dayNumber: (m['dayNumber'] as num?)?.toInt() ?? 1,
+            dayTitle: rawDayTitle.isEmpty ? null : rawDayTitle,
             title: title,
             durationLabel: type == 'VIDEO'
                 ? 'Video Lecture'

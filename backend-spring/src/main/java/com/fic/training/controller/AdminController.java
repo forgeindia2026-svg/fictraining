@@ -80,6 +80,7 @@ public class AdminController {
             @NotNull UUID bankId,
             @NotBlank String category,
             int dayNumber,
+            String dayTitle,
             @NotBlank String title,
             @NotBlank String contentType,
             @NotBlank String s3Key,
@@ -290,6 +291,9 @@ public class AdminController {
         m.setBank(bank);
         m.setCategory(req.category().trim().toUpperCase());
         m.setDayNumber(Math.max(1, req.dayNumber()));
+        if (req.dayTitle() != null && !req.dayTitle().trim().isEmpty()) {
+            m.setDayTitle(req.dayTitle().trim());
+        }
         m.setTitle(req.title().trim());
         m.setContentType(req.contentType().trim().toUpperCase());
         m.setS3Key(req.s3Key().trim());
@@ -313,6 +317,7 @@ public class AdminController {
             @RequestParam UUID bankId,
             @RequestParam(defaultValue = "BANK_PREP") String category,
             @RequestParam(defaultValue = "1") int dayNumber,
+            @RequestParam(required = false) String dayTitle,
             @RequestParam String title,
             @RequestParam String contentType,
             @RequestParam(required = false) String demoQuestion,
@@ -338,6 +343,9 @@ public class AdminController {
             m.setBank(bank);
             m.setCategory(category.trim().toUpperCase());
             m.setDayNumber(Math.max(1, dayNumber));
+            if (dayTitle != null && !dayTitle.trim().isEmpty()) {
+                m.setDayTitle(dayTitle.trim());
+            }
             m.setTitle(title.trim());
             m.setContentType(contentType.trim().toUpperCase());
             m.setS3Key(mediaUrl);

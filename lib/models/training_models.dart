@@ -56,6 +56,7 @@ class StudyModule {
   const StudyModule({
     required this.id,
     required this.dayNumber,
+    this.dayTitle,
     required this.title,
     required this.durationLabel,
     required this.summary,
@@ -70,6 +71,7 @@ class StudyModule {
 
   final String id;
   final int dayNumber;
+  final String? dayTitle;
   final String title;
   final String durationLabel;
   final String summary;
@@ -83,6 +85,7 @@ class StudyModule {
 
   StudyModule copyWith({
     bool? isCompleted,
+    String? dayTitle,
     String? videoUrl,
     String? thumbnailUrl,
     String? pdfUrl,
@@ -91,6 +94,7 @@ class StudyModule {
     return StudyModule(
       id: id,
       dayNumber: dayNumber,
+      dayTitle: dayTitle ?? this.dayTitle,
       title: title,
       durationLabel: durationLabel,
       summary: summary,

@@ -317,7 +317,7 @@ class _RoadmapTab extends StatelessWidget {
     final stages = <_RoadmapStageMeta>[
       _RoadmapStageMeta(
         stepNumber: 1,
-        title: 'Day 1–2 Bank Preparation',
+        title: controller.bankPrepStageLabel,
         pillText: controller.isBankPrepComplete
             ? 'COMPLETED'
             : 'ACTIVE • STEP 1',
