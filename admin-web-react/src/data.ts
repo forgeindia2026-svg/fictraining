@@ -9,13 +9,39 @@ export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8081/api/v1';
 
 export async function loginAdminApi(loginId: string, password: string) {
-  const res = await fetch(`${API_BASE_URL}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginId, password }),
+  const payload = JSON.stringify({
+    loginId: loginId.trim().toUpperCase(),
+    password: password.trim(),
   });
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+    });
+  } catch {
+    // Retry once after brief pause in case Render free-tier container just woke up
+    await new Promise((r) => setTimeout(r, 2500));
+    try {
+      res = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
+    } catch {
+      throw new Error(
+        'Cloud server is waking up from idle sleep. Please wait 10–15 seconds and click Sign In again.'
+      );
+    }
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    throw new Error('Invalid Admin Login ID or Password.');
+  }
   if (!res.ok) {
-    throw new Error('Invalid credentials or backend offline');
+    throw new Error(`Server returned status ${res.status}. Please retry in a moment.`);
   }
   return (await res.json()) as {
     accessToken: string;

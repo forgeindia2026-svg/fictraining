@@ -5,10 +5,14 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileCheck2,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Plus,
+  ShieldCheck,
   Trash2,
   UploadCloud,
   Users,
@@ -138,10 +142,20 @@ export default function App() {
     fullName: string;
     mode: 'DEMO' | 'LIVE';
     token?: string;
-  } | null>(null);
+  } | null>(() => {
+    try {
+      const saved = sessionStorage.getItem('fic_admin_session');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
-  const [loginId, setLoginId] = useState('ADMIN-FIC-01');
-  const [password, setPassword] = useState('admin@123');
+  const [loginId, setLoginId] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [serverOnline, setServerOnline] = useState<boolean | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -445,35 +459,75 @@ export default function App() {
 
   async function handleLogin(useLiveBackend: boolean) {
     setLoginError(null);
-    if (!loginId.trim() || !password.trim()) {
-      setLoginError('Enter Admin Login ID and Password.');
-      return;
-    }
     if (useLiveBackend) {
+      if (!loginId.trim() || !password.trim()) {
+        setLoginError('Please enter your Admin Login ID and Password.');
+        return;
+      }
+      setIsLoggingIn(true);
       try {
         const res = await loginAdminApi(loginId, password);
-        setAdminUser({
+        const session = {
           loginId: res.loginId,
           fullName: res.fullName,
-          mode: 'LIVE',
+          mode: 'LIVE' as const,
           token: res.accessToken,
-        });
-        await loadLiveBanksAndModules(res.accessToken);
+        };
+        sessionStorage.setItem('fic_admin_session', JSON.stringify(session));
+        setAdminUser(session);
+        void loadLiveBanksAndModules(res.accessToken);
       } catch (err) {
         setLoginError(
-          err instanceof Error
-            ? `${err.message} (Start backend-spring on :8081 or use Demo Mode)`
-            : 'Backend unavailable'
+          err instanceof Error ? err.message : 'Unable to connect to cloud server.'
         );
+      } finally {
+        setIsLoggingIn(false);
       }
       return;
     }
-    setAdminUser({
-      loginId: loginId.trim().toUpperCase(),
+    const demoSession = {
+      loginId: (loginId.trim() || 'ADMIN-FIC-01').toUpperCase(),
       fullName: 'FIC Operations Admin',
-      mode: 'DEMO',
-    });
+      mode: 'DEMO' as const,
+    };
+    sessionStorage.setItem('fic_admin_session', JSON.stringify(demoSession));
+    setAdminUser(demoSession);
   }
+
+  useEffect(() => {
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      void loadLiveBanksAndModules(adminUser.token);
+      return;
+    }
+    if (adminUser) return;
+
+    let active = true;
+    const pingServer = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/public/media/health`);
+        if (active && res.ok) {
+          setServerOnline(true);
+          return true;
+        }
+      } catch {
+        // still waking
+      }
+      if (active) setServerOnline(false);
+      return false;
+    };
+
+    void pingServer();
+    const timer = window.setInterval(async () => {
+      const ok = await pingServer();
+      if (ok) window.clearInterval(timer);
+    }, 6000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminUser?.loginId, adminUser?.mode]);
 
   async function handleOnboardCandidate(e: React.FormEvent) {
     e.preventDefault();
@@ -1162,72 +1216,224 @@ export default function App() {
   if (!adminUser) {
     return (
       <div className="login-shell">
-        <div className="login-card stack">
-          <div className="row" style={{ gap: 12 }}>
+        <div className="login-brand-pane">
+          <div className="login-brand-top">
             <img
               src="/fic-logo.png"
               alt="Forge India Connect"
-              style={{
-                width: 46,
-                height: 46,
-                borderRadius: 12,
-                objectFit: 'cover',
-              }}
+              className="login-brand-logo"
             />
             <div>
-              <h2 style={{ fontSize: 20, color: '#0b2545' }}>
-                FIC Admin Website
-              </h2>
-              <p style={{ fontSize: 12.5, color: '#475569' }}>
-                Banking Training &amp; Recruitment Control Panel
-              </p>
+              <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em' }}>
+                Forge India Connect
+              </div>
+              <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.72)' }}>
+                FIC Banking Training Platform
+              </div>
             </div>
           </div>
 
-          <div className="stack" style={{ marginTop: 8 }}>
-            <label style={{ fontSize: 12.5, fontWeight: 600 }}>
-              Admin Login ID
-            </label>
-            <input
-              className="input"
-              value={loginId}
-              onChange={(e) => setLoginId(e.target.value)}
-            />
-            <label style={{ fontSize: 12.5, fontWeight: 600 }}>Password</label>
-            <input
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+          <div className="login-brand-hero">
+            <div className="login-brand-badge">
+              <ShieldCheck size={14} /> Enterprise Admin Console
+            </div>
+            <h1>Banking Training &amp; Recruitment Control Center</h1>
+            <p>
+              Onboard banking candidates, publish study lessons &amp; interview Q&amp;A
+              banks, watch live AI video interviews, and issue verified readiness
+              certificates.
+            </p>
+
+            <div className="login-feature-list">
+              <div className="login-feature-item">
+                <div className="login-feature-icon">
+                  <Video size={17} />
+                </div>
+                <div>
+                  <strong>Live AI Video Interview Monitor</strong>
+                  <span>Watch candidate WebRTC camera &amp; full recorded sessions</span>
+                </div>
+              </div>
+              <div className="login-feature-item">
+                <div className="login-feature-icon">
+                  <BookOpen size={17} />
+                </div>
+                <div>
+                  <strong>Multi-Bank Curriculum &amp; Q&amp;A Studio</strong>
+                  <span>Manage videos, PDFs, demo checks &amp; interview model answers</span>
+                </div>
+              </div>
+              <div className="login-feature-item">
+                <div className="login-feature-icon">
+                  <Award size={17} />
+                </div>
+                <div>
+                  <strong>Grooming &amp; NISM Verification</strong>
+                  <span>Approve submissions and unlock QR-verified certificates</span>
+                </div>
+              </div>
+            </div>
           </div>
 
-          {loginError && (
-            <div
+          <div className="login-server-pill">
+            <span
               style={{
-                background: '#fee2e2',
-                color: '#b91c1c',
-                padding: '10px 12px',
-                borderRadius: 10,
-                fontSize: 12.5,
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: serverOnline ? '#22c55e' : '#f59e0b',
+                boxShadow: serverOnline
+                  ? '0 0 0 3px rgba(34,197,94,0.22)'
+                  : '0 0 0 3px rgba(245,158,11,0.22)',
+              }}
+            />
+            {serverOnline
+              ? 'Cloud API Online • Ready for Sign In'
+              : 'Connecting to Cloud API...'}
+          </div>
+        </div>
+
+        <div className="login-form-pane">
+          <div className="login-card">
+            <div style={{ marginBottom: 24 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  marginBottom: 14,
+                }}
+              >
+                <img
+                  src="/fic-logo.png"
+                  alt="Forge India Connect"
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 11,
+                    objectFit: 'cover',
+                    border: '1px solid #e2e8f0',
+                  }}
+                />
+                <div>
+                  <h2 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a' }}>
+                    Admin Sign In
+                  </h2>
+                  <p style={{ fontSize: 13, color: '#64748b' }}>
+                    Sign in with your FIC administrator credentials
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!isLoggingIn) void handleLogin(true);
+              }}
+              className="stack"
+              style={{ gap: 15 }}
+            >
+              <div>
+                <label className="login-field-label" htmlFor="admin-login-id">
+                  Admin Login ID
+                </label>
+                <input
+                  id="admin-login-id"
+                  className="input"
+                  style={{ width: '100%', height: 44 }}
+                  placeholder="e.g. ADMIN-FIC-01"
+                  autoComplete="username"
+                  value={loginId}
+                  onChange={(e) => setLoginId(e.target.value)}
+                  disabled={isLoggingIn}
+                />
+              </div>
+
+              <div>
+                <label className="login-field-label" htmlFor="admin-password">
+                  Password
+                </label>
+                <div className="login-pwd-wrap">
+                  <input
+                    id="admin-password"
+                    className="input"
+                    style={{ height: 44 }}
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Enter administrator password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={isLoggingIn}
+                  />
+                  <button
+                    type="button"
+                    className="login-pwd-toggle"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              {loginError && (
+                <div
+                  style={{
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    color: '#b91c1c',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    fontSize: 12.5,
+                    fontWeight: 500,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {loginError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="login-submit-btn"
+                disabled={isLoggingIn}
+                style={{ marginTop: 4 }}
+              >
+                {isLoggingIn ? (
+                  <>
+                    <Loader2 size={18} className="spin-icon" />
+                    Signing in...
+                  </>
+                ) : (
+                  'Sign In to Admin Portal'
+                )}
+              </button>
+            </form>
+
+            <div className="login-divider">or</div>
+
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ width: '100%', justifyContent: 'center', height: 42 }}
+              disabled={isLoggingIn}
+              onClick={() => void handleLogin(false)}
+            >
+              Explore Demo Workspace
+            </button>
+
+            <p
+              style={{
+                marginTop: 22,
+                textAlign: 'center',
+                fontSize: 12,
+                color: '#94a3b8',
               }}
             >
-              {loginError}
-            </div>
-          )}
-
-          <button
-            className="btn btn-primary"
-            onClick={() => handleLogin(true)}
-          >
-            Sign In to FIC Admin Portal (Live Backend)
-          </button>
-          <button
-            className="btn btn-outline"
-            onClick={() => handleLogin(false)}
-          >
-            Offline Demo Preview (No Database Sync)
-          </button>
+              Secured Operations Console • Powered by Forge India Connect
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -1321,7 +1527,13 @@ export default function App() {
         </button>
 
         <div className="sidebar-footer">
-          <button className="nav-btn" onClick={() => setAdminUser(null)}>
+          <button
+            className="nav-btn"
+            onClick={() => {
+              sessionStorage.removeItem('fic_admin_session');
+              setAdminUser(null);
+            }}
+          >
             <LogOut size={17} /> Sign Out
           </button>
         </div>
