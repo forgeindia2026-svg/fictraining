@@ -27,9 +27,6 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
       builder: (context, _) {
         final bank = widget.controller.candidate!.bank;
         final allModules = widget.controller.bankPrepModules;
-        final doneCount = allModules.where((m) => m.isCompleted).length;
-        final progress =
-            allModules.isEmpty ? 0.0 : doneCount / allModules.length;
         final dayModules =
             allModules.where((m) => m.dayNumber == _selectedDay).toList();
 
@@ -64,97 +61,6 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Rich Course Banner
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [
-                      Color(0xFF1E1B4B),
-                      Color(0xFF3730A3),
-                      Color(0xFF2563EB),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF2563EB).withValues(alpha: 0.28),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF59E0B),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Text(
-                            '2-DAY INTENSIVE',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '$doneCount / ${allModules.length} Lessons',
-                          style: const TextStyle(
-                            color: Color(0xFF67E8F9),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '${bank.name} Retail Banking Mastery',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Interactive lessons, audio briefings, flip flashcards & mini knowledge checks.',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.84),
-                        fontSize: 12.5,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 8,
-                        backgroundColor: Colors.white.withValues(alpha: 0.2),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFF34D399),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-
               // Day 1 / Day 2 Segmented Selector
               Container(
                 padding: const EdgeInsets.all(4),
@@ -386,7 +292,7 @@ class _RichLessonCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                // Compact Feature Pills (Video Lecture, PDF Notes, Flashcards, Quick Check)
+                // Compact Feature Pills (Video Lecture, PDF Notes, Quick Check)
                 Wrap(
                   spacing: 7,
                   runSpacing: 7,
@@ -398,10 +304,6 @@ class _RichLessonCard extends StatelessWidget {
                     _MiniTag(
                       icon: Icons.picture_as_pdf_rounded,
                       label: 'PDF Notes',
-                    ),
-                    _MiniTag(
-                      icon: Icons.style_rounded,
-                      label: 'Flashcards',
                     ),
                     _MiniTag(
                       icon: Icons.quiz_outlined,

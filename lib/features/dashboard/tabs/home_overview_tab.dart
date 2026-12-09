@@ -697,11 +697,6 @@ class _LessonCarouselCard extends StatelessWidget {
                       color: Color(0xFFDC2626),
                     ),
                     const _MiniTag(
-                      icon: Icons.style_rounded,
-                      label: 'Cards',
-                      color: Color(0xFF7C3AED),
-                    ),
-                    const _MiniTag(
                       icon: Icons.quiz_outlined,
                       label: 'Quiz',
                       color: Color(0xFF059669),
