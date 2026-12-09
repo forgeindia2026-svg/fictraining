@@ -140,6 +140,96 @@ class TrainingController extends ChangeNotifier {
     ),
   ];
 
+  // Default HDFC Life Q1-Q10 Interview Preparation Bank
+  final List<MockInterviewPrompt> hdfcLifeInterviewQa = const [
+    MockInterviewPrompt(
+      id: 'hdfc-q1',
+      category: 'Self Introduction',
+      question: 'Tell me about yourself.',
+      sampleAnswer:
+          'Good morning, sir/madam. My name is [Your Name]. I am from [Your Place]. I have completed my [Degree] at [College Name]. I am a hardworking, quick learner, and self-motivated person. I am interested in building my career in the banking and insurance sector. Thank you.',
+      keywords: ['name', 'degree', 'banking', 'insurance', 'career'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q2',
+      category: 'HR & Behavioral',
+      question: 'Are you a fresher or experienced?',
+      sampleAnswer:
+          "I am a fresher. I don't have work experience yet, but I am eager to learn new skills. I am confident that I can adapt quickly and perform well in this role.",
+      keywords: ['fresher', 'learn', 'adapt', 'confident'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q3',
+      category: 'Banking Domain',
+      question: 'What is the job role in HDFC Life?',
+      sampleAnswer:
+          'The job role in HDFC Life is mainly related to selling life insurance products, explaining policies to customers, generating leads, building customer relationships, and achieving sales targets.',
+      keywords: ['insurance', 'policies', 'leads', 'customers', 'targets'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q4',
+      category: 'Banking Domain',
+      question: "What do you know about HDFC Life Smart Achiever's Program?",
+      sampleAnswer:
+          "HDFC Life Smart Achiever's Program is a career development opportunity that helps candidates build their knowledge and skills in the life insurance industry. It helps improve communication, sales, and customer-handling skills.",
+      keywords: ['smart achiever', 'career', 'insurance', 'sales', 'skills'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q5',
+      category: 'HR & Behavioral',
+      question: 'How are you going to pay the fees?',
+      sampleAnswer:
+          'My family is supporting me in my career development. I have discussed the program fees with my family, and we are ready to arrange the required amount.',
+      keywords: ['family', 'support', 'fees', 'ready'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q6',
+      category: 'Sales & Customer Handling',
+      question: 'Why are you interested in sales?',
+      sampleAnswer:
+          'I am interested in sales because I enjoy interacting with people, understanding their needs, and suggesting suitable solutions. Sales will also help me improve my communication and confidence.',
+      keywords: ['sales', 'people', 'needs', 'communication', 'confidence'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q7',
+      category: 'Sales & Customer Handling',
+      question: 'Are you comfortable talking to customers?',
+      sampleAnswer:
+          'Yes, I am comfortable talking to customers. I can communicate politely, understand their requirements, and explain products clearly.',
+      keywords: ['comfortable', 'customers', 'politely', 'requirements'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q8',
+      category: 'Sales & Customer Handling',
+      question: 'Can you achieve sales targets?',
+      sampleAnswer:
+          'Yes, I am confident that I can achieve sales targets. I will plan my daily activities, follow up with customers regularly, and work consistently to achieve my goals.',
+      keywords: ['targets', 'plan', 'follow up', 'consistently', 'goals'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q9',
+      category: 'Banking Domain',
+      question: 'Why do you want to join HDFC Life?',
+      sampleAnswer:
+          'I want to join HDFC Life because it is a well-known life insurance company. It will give me an opportunity to develop my career, improve my skills, gain industry knowledge, and grow professionally.',
+      keywords: ['hdfc life', 'insurance', 'career', 'skills', 'grow'],
+    ),
+    MockInterviewPrompt(
+      id: 'hdfc-q10',
+      category: 'Banking Domain',
+      question: 'What is life insurance?',
+      sampleAnswer:
+          "Life insurance is a financial protection plan. It provides financial support to the policyholder's family in case of the policyholder's death during the policy period, subject to policy terms and conditions.",
+      keywords: ['financial', 'protection', 'policyholder', 'family', 'policy'],
+    ),
+  ];
+
+  List<MockInterviewPrompt> _liveInterviewQuestions = [];
+  List<MockInterviewPrompt> get interviewPrepQuestions =>
+      _liveInterviewQuestions.isNotEmpty
+      ? List.unmodifiable(_liveInterviewQuestions)
+      : hdfcLifeInterviewQa;
+
   MockInterviewResult? _mockInterviewResult;
   MockInterviewResult? get mockInterviewResult => _mockInterviewResult;
 
@@ -764,11 +854,22 @@ class TrainingController extends ChangeNotifier {
         final item = rawList[i] as Map<String, dynamic>;
         final qText = (item['question'] ?? '').toString().trim();
         if (qText.isEmpty) continue;
+        var sampleAns = (item['sampleAnswer'] ?? '').toString().trim();
+        if (sampleAns.isEmpty) {
+          final normQ = qText.toLowerCase();
+          for (final fallback in hdfcLifeInterviewQa) {
+            if (fallback.question.toLowerCase() == normQ) {
+              sampleAns = fallback.sampleAnswer ?? '';
+              break;
+            }
+          }
+        }
         generated.add(
           MockInterviewPrompt(
             id: (item['id'] ?? 'ai-q${i + 1}').toString(),
             category: (item['category'] ?? 'Banking Interview').toString(),
             question: qText,
+            sampleAnswer: sampleAns.isNotEmpty ? sampleAns : null,
             keywords: const [
               'banking',
               'customer',
@@ -780,10 +881,12 @@ class TrainingController extends ChangeNotifier {
         );
       }
       if (generated.isNotEmpty) {
+        _liveInterviewQuestions = generated;
+        notifyListeners();
         return generated;
       }
     } catch (_) {}
-    return mockInterviewPrompts;
+    return hdfcLifeInterviewQa;
   }
 
   Future<MockInterviewResult> evaluateMockInterviewAsync(

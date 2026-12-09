@@ -22,6 +22,9 @@ public class MockInterviewQuestion {
     @Column(name = "question_text", nullable = false, columnDefinition = "TEXT")
     private String questionText;
 
+    @Column(name = "sample_answer", columnDefinition = "TEXT")
+    private String sampleAnswer;
+
     @Column(name = "sequence_order", nullable = false)
     private int sequenceOrder = 1;
 
@@ -36,6 +39,8 @@ public class MockInterviewQuestion {
     public void setCategory(String category) { this.category = category; }
     public String getQuestionText() { return questionText; }
     public void setQuestionText(String questionText) { this.questionText = questionText; }
+    public String getSampleAnswer() { return sampleAnswer; }
+    public void setSampleAnswer(String sampleAnswer) { this.sampleAnswer = sampleAnswer; }
     public int getSequenceOrder() { return sequenceOrder; }
     public void setSequenceOrder(int sequenceOrder) { this.sequenceOrder = sequenceOrder; }
     public Instant getCreatedAt() { return createdAt; }

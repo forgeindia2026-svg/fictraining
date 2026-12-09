@@ -139,12 +139,14 @@ class MockInterviewPrompt {
     required this.category,
     required this.question,
     required this.keywords,
+    this.sampleAnswer,
   });
 
   final String id;
   final String category;
   final String question;
   final List<String> keywords;
+  final String? sampleAnswer;
 }
 
 class QuestionEvaluationItem {

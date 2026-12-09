@@ -68,6 +68,7 @@ interface MockQuestionItem {
   bankName: string;
   category: string;
   questionText: string;
+  sampleAnswer?: string;
   sequenceOrder: number;
 }
 
@@ -175,6 +176,7 @@ export default function App() {
   const [mqBankId, setMqBankId] = useState(INITIAL_BANKS[0].id);
   const [mqCategory, setMqCategory] = useState('Self Introduction');
   const [mqText, setMqText] = useState('');
+  const [mqAnswer, setMqAnswer] = useState('');
   const [mqStatus, setMqStatus] = useState<string | null>(null);
   const [mockSubTab, setMockSubTab] = useState<'live' | 'questions'>('live');
   const [mqBankFilter, setMqBankFilter] = useState('ALL');
@@ -803,6 +805,7 @@ export default function App() {
           bank?: { id?: string; name?: string };
           category?: string;
           questionText?: string;
+          sampleAnswer?: string;
           sequenceOrder?: number;
         }>;
         setMockQuestions(
@@ -812,6 +815,7 @@ export default function App() {
             bankName: q.bank?.name ?? 'HDFC Bank',
             category: q.category ?? 'Banking & HR',
             questionText: q.questionText ?? '',
+            sampleAnswer: q.sampleAnswer ?? '',
             sequenceOrder: q.sequenceOrder ?? 1,
           }))
         );
@@ -984,6 +988,7 @@ export default function App() {
             bankId: mqBankId,
             category: mqCategory,
             questionText: mqText.trim(),
+            sampleAnswer: mqAnswer.trim() || undefined,
           }),
         });
         if (!res.ok) throw new Error('Failed to save question');
@@ -998,12 +1003,14 @@ export default function App() {
             bankName: bank.name,
             category: mqCategory,
             questionText: mqText.trim(),
+            sampleAnswer: mqAnswer.trim(),
             sequenceOrder: prev.length + 1,
           },
         ]);
       }
       setMqText('');
-      setMqStatus('AI Interview Question added — Priya AI will ask this live!');
+      setMqAnswer('');
+      setMqStatus('AI Interview Question & Preparation Answer saved!');
     } catch (err) {
       setMqStatus(err instanceof Error ? err.message : 'Save failed');
     }
@@ -2774,18 +2781,26 @@ export default function App() {
                         </select>
                       </div>
                     </div>
-                    <div className="row" style={{ gap: 10 }}>
+                    <div className="stack" style={{ gap: 10 }}>
                       <input
                         className="input"
-                        style={{ flex: 1, minWidth: 260 }}
-                        placeholder="Enter exact interview question (e.g. Why do you want to join HDFC Bank as a Relationship Officer?)"
+                        placeholder="Enter exact interview question (e.g. Why do you want to join HDFC Life?)"
                         value={mqText}
                         onChange={(e) => setMqText(e.target.value)}
                         required
                       />
-                      <button type="submit" className="btn btn-primary">
-                        <Plus size={16} /> Add Question
-                      </button>
+                      <textarea
+                        className="input"
+                        rows={3}
+                        placeholder="Enter Sample / Preparation Answer for candidates to study before attending the AI Interview..."
+                        value={mqAnswer}
+                        onChange={(e) => setMqAnswer(e.target.value)}
+                      />
+                      <div>
+                        <button type="submit" className="btn btn-primary">
+                          <Plus size={16} /> Add Question &amp; Answer
+                        </button>
+                      </div>
                     </div>
                     {mqStatus && (
                       <div
@@ -2882,7 +2897,24 @@ export default function App() {
                                   </span>
                                 </td>
                                 <td style={{ fontWeight: 500, color: '#0f172a' }}>
-                                  {q.questionText}
+                                  <div>{q.questionText}</div>
+                                  {q.sampleAnswer && (
+                                    <div
+                                      style={{
+                                        marginTop: 6,
+                                        padding: '8px 10px',
+                                        borderRadius: 8,
+                                        background: '#f0fdf4',
+                                        border: '1px solid #bbf7d0',
+                                        fontSize: 12.5,
+                                        fontWeight: 400,
+                                        color: '#166534',
+                                        lineHeight: 1.45,
+                                      }}
+                                    >
+                                      <strong>Prep Answer:</strong> {q.sampleAnswer}
+                                    </div>
+                                  )}
                                 </td>
                                 <td style={{ textAlign: 'right' }}>
                                   <button

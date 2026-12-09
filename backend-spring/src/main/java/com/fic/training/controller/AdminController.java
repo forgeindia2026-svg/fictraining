@@ -129,6 +129,13 @@ public class AdminController {
             @NotNull UUID bankId,
             String category,
             @NotBlank String questionText,
+            String sampleAnswer,
+            Integer sequenceOrder) {}
+
+    public record UpdateMockQuestionRequest(
+            String category,
+            String questionText,
+            String sampleAnswer,
             Integer sequenceOrder) {}
 
     @GetMapping("/mock-interviews")
@@ -193,10 +200,35 @@ public class AdminController {
                 ? "Banking & HR"
                 : req.category().trim());
         q.setQuestionText(req.questionText().trim());
+        if (req.sampleAnswer() != null && !req.sampleAnswer().trim().isEmpty()) {
+            q.setSampleAnswer(req.sampleAnswer().trim());
+        }
         int nextOrder = req.sequenceOrder() != null && req.sequenceOrder() > 0
                 ? req.sequenceOrder()
                 : mockQuestionRepo.findByBankIdOrderBySequenceOrderAscCreatedAtAsc(bank.getId()).size() + 1;
         q.setSequenceOrder(nextOrder);
+        return mockQuestionRepo.save(q);
+    }
+
+    @PatchMapping("/mock-questions/{id}")
+    public MockInterviewQuestion updateMockQuestion(
+            @PathVariable UUID id,
+            @RequestBody UpdateMockQuestionRequest req) {
+        MockInterviewQuestion q = mockQuestionRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Mock question not found"));
+        if (req.category() != null && !req.category().trim().isEmpty()) {
+            q.setCategory(req.category().trim());
+        }
+        if (req.questionText() != null && !req.questionText().trim().isEmpty()) {
+            q.setQuestionText(req.questionText().trim());
+        }
+        if (req.sampleAnswer() != null) {
+            String trimmed = req.sampleAnswer().trim();
+            q.setSampleAnswer(trimmed.isEmpty() ? null : trimmed);
+        }
+        if (req.sequenceOrder() != null && req.sequenceOrder() > 0) {
+            q.setSequenceOrder(req.sequenceOrder());
+        }
         return mockQuestionRepo.save(q);
     }
 

@@ -63,10 +63,14 @@ public class MockInterviewAiService {
 
         if (!adminQuestions.isEmpty()) {
             List<Map<String, String>> mapped = adminQuestions.stream()
-                    .map(q -> Map.of(
-                            "id", q.getId().toString(),
-                            "category", q.getCategory(),
-                            "question", q.getQuestionText()))
+                    .map(q -> {
+                        Map<String, String> item = new LinkedHashMap<>();
+                        item.put("id", q.getId().toString());
+                        item.put("category", q.getCategory());
+                        item.put("question", q.getQuestionText());
+                        item.put("sampleAnswer", q.getSampleAnswer() != null ? q.getSampleAnswer() : "");
+                        return item;
+                    })
                     .toList();
             Map<String, Object> res = new LinkedHashMap<>();
             res.put("bankName", bankName);

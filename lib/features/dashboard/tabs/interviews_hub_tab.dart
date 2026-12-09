@@ -6,16 +6,82 @@ import '../../grooming/grooming_screen.dart';
 import '../../mock_interview/mock_interview_screen.dart';
 import '../../self_intro/self_intro_screen.dart';
 
-class InterviewsHubTab extends StatelessWidget {
+class InterviewsHubTab extends StatefulWidget {
   const InterviewsHubTab({super.key, required this.controller});
 
   final TrainingController controller;
 
   @override
+  State<InterviewsHubTab> createState() => _InterviewsHubTabState();
+}
+
+class _InterviewsHubTabState extends State<InterviewsHubTab> {
+  final Set<int> _expandedIndices = {0};
+  bool _loadingQuestions = false;
+
+  TrainingController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncLiveQuestions();
+  }
+
+  Future<void> _syncLiveQuestions() async {
+    if (!controller.isLiveMode) return;
+    setState(() => _loadingQuestions = true);
+    try {
+      await controller.loadAiInterviewQuestions();
+    } finally {
+      if (mounted) {
+        setState(() => _loadingQuestions = false);
+      }
+    }
+  }
+
+  void _toggleExpandAll(int count) {
+    setState(() {
+      if (_expandedIndices.length >= count) {
+        _expandedIndices.clear();
+      } else {
+        _expandedIndices
+          ..clear()
+          ..addAll(List.generate(count, (i) => i));
+      }
+    });
+  }
+
+  void _openMockInterview(BuildContext context) {
+    final mockUnlocked = controller.isStageUnlocked(
+      TrainingStage.mockInterview,
+    );
+    if (!mockUnlocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Pass Bank Assessment & Self Intro to unlock AI Mock Interview.',
+          ),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MockInterviewScreen(controller: controller),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final bankName = controller.candidate?.bank.name ?? 'HDFC Bank';
     final mock = controller.mockInterviewResult;
-    final mockUnlocked = controller.isStageUnlocked(TrainingStage.mockInterview);
+    final mockUnlocked = controller.isStageUnlocked(
+      TrainingStage.mockInterview,
+    );
+    final qaList = controller.interviewPrepQuestions;
+    final allExpanded =
+        qaList.isNotEmpty && _expandedIndices.length >= qaList.length;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -58,7 +124,7 @@ class InterviewsHubTab extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'Live Video Call • Neural Voice • Strict Ollama HR Analysis',
+                          'Live Video Call • Neural Voice • ${qaList.length} Prep Q&As',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.78),
                             fontSize: 11.5,
@@ -70,44 +136,247 @@ class InterviewsHubTab extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor:
-                      mockUnlocked ? AppColors.success : Colors.white24,
-                ),
-                onPressed: mockUnlocked
-                    ? () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                MockInterviewScreen(controller: controller),
-                          ),
-                        )
-                    : () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Pass Bank Assessment & Self Intro to unlock AI Mock Interview.',
-                            ),
-                          ),
-                        );
-                      },
-                icon: Icon(
-                  mockUnlocked
-                      ? Icons.video_call_rounded
-                      : Icons.lock_outline_rounded,
-                ),
-                label: Text(
-                  mockUnlocked
-                      ? (mock != null
-                          ? 'Retake Live AI Video Interview'
-                          : 'Start Live AI Video Interview')
-                      : 'Complete Self-Intro to Unlock',
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor:
+                        mockUnlocked ? AppColors.success : Colors.white24,
+                  ),
+                  onPressed: () => _openMockInterview(context),
+                  icon: Icon(
+                    mockUnlocked
+                        ? Icons.video_call_rounded
+                        : Icons.lock_outline_rounded,
+                  ),
+                  label: Text(
+                    mockUnlocked
+                        ? (mock != null
+                            ? 'Retake Live AI Video Interview'
+                            : 'Start Live AI Video Interview')
+                        : 'Complete Self-Intro to Unlock',
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
+
+        // Interview Questions & Model Answers Preparation Bank
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Interview Q&A Preparation (${qaList.length})',
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Prepare these questions & model answers before your Live AI Interview.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_loadingQuestions)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else if (qaList.isNotEmpty)
+              TextButton(
+                onPressed: () => _toggleExpandAll(qaList.length),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: AppColors.accentBlue,
+                ),
+                child: Text(
+                  allExpanded ? 'Collapse All' : 'Show All Answers',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ...List.generate(qaList.length, (idx) {
+          final item = qaList[idx];
+          final isExpanded = _expandedIndices.contains(idx);
+          final hasAnswer = (item.sampleAnswer ?? '').trim().isNotEmpty;
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  setState(() {
+                    if (isExpanded) {
+                      _expandedIndices.remove(idx);
+                    } else {
+                      _expandedIndices.add(idx);
+                    }
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isExpanded
+                          ? AppColors.accentBlue.withValues(alpha: 0.4)
+                          : AppColors.border,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.accentBlue.withValues(
+                                alpha: 0.1,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Q${idx + 1}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.accentBlue,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.category.toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.4,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  item.question,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.3,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            isExpanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            color: AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+                      if (isExpanded) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: hasAnswer
+                                ? const Color(0xFFF0FDF4)
+                                : const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: hasAnswer
+                                  ? const Color(0xFFBBF7D0)
+                                  : AppColors.border,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    hasAnswer
+                                        ? Icons.lightbulb_outline_rounded
+                                        : Icons.info_outline_rounded,
+                                    size: 15,
+                                    color: hasAnswer
+                                        ? const Color(0xFF15803D)
+                                        : AppColors.textSecondary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    hasAnswer
+                                        ? 'Sample Preparation Answer'
+                                        : 'Answer Tip',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: hasAnswer
+                                          ? const Color(0xFF15803D)
+                                          : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                hasAnswer
+                                    ? item.sampleAnswer!
+                                    : 'Practice answering clearly in 30–60 seconds with polite confidence and banking examples.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.45,
+                                  color: hasAnswer
+                                      ? const Color(0xFF14532D)
+                                      : AppColors.textSecondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+
+        const SizedBox(height: 14),
         const Text(
           'Latest AI Interview Evaluation',
           style: TextStyle(
@@ -131,7 +400,7 @@ class InterviewsHubTab extends StatelessWidget {
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
-                      'No AI Mock Interview completed yet. Attend your live video session to receive real-time Question-by-Question HR analysis.',
+                      'No AI Mock Interview completed yet. Prepare the Q&As above and attend your live video session for instant HR evaluation.',
                       style: TextStyle(
                         fontSize: 13,
                         color: AppColors.textSecondary,
@@ -272,7 +541,7 @@ class InterviewsHubTab extends StatelessWidget {
                 subtitle: Text(
                   controller.isGroomingApproved
                       ? 'Approved by Admin (${controller.groomingSubmission.score?.toStringAsFixed(0)}%)'
-                      : 'Upload formal dress-code video to S3',
+                      : 'Upload formal dress-code video',
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () {
@@ -294,6 +563,7 @@ class InterviewsHubTab extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
       ],
     );
   }
