@@ -16,7 +16,7 @@ class InterviewsHubTab extends StatefulWidget {
 }
 
 class _InterviewsHubTabState extends State<InterviewsHubTab> {
-  final Set<int> _expandedIndices = {0};
+  final Set<int> _expandedIndices = <int>{};
   bool _loadingQuestions = false;
 
   TrainingController get controller => widget.controller;
