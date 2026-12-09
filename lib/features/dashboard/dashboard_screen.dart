@@ -214,10 +214,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: pages,
-      ),
+      body: IndexedStack(index: _selectedIndex, children: pages),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: AppColors.border)),
@@ -231,31 +228,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded, color: AppColors.accentBlue),
+              selectedIcon: Icon(
+                Icons.home_rounded,
+                color: AppColors.accentBlue,
+              ),
               label: 'Home',
             ),
             NavigationDestination(
               icon: Icon(Icons.route_outlined),
-              selectedIcon:
-                  Icon(Icons.route_rounded, color: AppColors.accentBlue),
+              selectedIcon: Icon(
+                Icons.route_rounded,
+                color: AppColors.accentBlue,
+              ),
               label: 'Roadmap',
             ),
             NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),
-              selectedIcon:
-                  Icon(Icons.menu_book_rounded, color: AppColors.accentBlue),
+              selectedIcon: Icon(
+                Icons.menu_book_rounded,
+                color: AppColors.accentBlue,
+              ),
               label: 'Library',
             ),
             NavigationDestination(
               icon: Icon(Icons.video_call_outlined),
-              selectedIcon:
-                  Icon(Icons.video_call_rounded, color: AppColors.accentBlue),
+              selectedIcon: Icon(
+                Icons.video_call_rounded,
+                color: AppColors.accentBlue,
+              ),
               label: 'Interview',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
-              selectedIcon:
-                  Icon(Icons.person_rounded, color: AppColors.accentBlue),
+              selectedIcon: Icon(
+                Icons.person_rounded,
+                color: AppColors.accentBlue,
+              ),
               label: 'Profile',
             ),
           ],
@@ -299,10 +307,12 @@ class _RoadmapTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final candidate = controller.candidate!;
-    final isReady = controller.readinessStatus == ReadinessStatus.interviewReady;
+    final isReady =
+        controller.readinessStatus == ReadinessStatus.interviewReady;
     final prepTotal = controller.bankPrepModules.length;
-    final prepDone =
-        controller.bankPrepModules.where((m) => m.isCompleted).length;
+    final prepDone = controller.bankPrepModules
+        .where((m) => m.isCompleted)
+        .length;
 
     final stages = <_RoadmapStageMeta>[
       _RoadmapStageMeta(
@@ -327,8 +337,8 @@ class _RoadmapTab extends StatelessWidget {
         pillText: controller.isAssessmentPassed
             ? 'PASSED ${controller.bestAssessmentScore!.toStringAsFixed(0)}%'
             : controller.isStageUnlocked(TrainingStage.assessment)
-                ? 'START QUIZ'
-                : 'STEP 2 • LOCKED',
+            ? 'START QUIZ'
+            : 'STEP 2 • LOCKED',
         actionText: controller.isAssessmentPassed
             ? 'Score ${controller.bestAssessmentScore!.toStringAsFixed(0)}% • Review →'
             : 'Banking & KYC quiz • Explore →',
@@ -345,8 +355,8 @@ class _RoadmapTab extends StatelessWidget {
         pillText: controller.isSelfIntroComplete
             ? 'COMPLETED'
             : controller.isStageUnlocked(TrainingStage.selfIntro)
-                ? 'UP NEXT'
-                : 'STEP 3 • LOCKED',
+            ? 'UP NEXT'
+            : 'STEP 3 • LOCKED',
         actionText: controller.isSelfIntroComplete
             ? 'Pitch saved • Review →'
             : 'Trainer video & script • Explore →',
@@ -363,10 +373,10 @@ class _RoadmapTab extends StatelessWidget {
         pillText: controller.isMockInterviewPassed
             ? 'PASSED ${controller.mockInterviewResult!.overallScore.toStringAsFixed(0)}%'
             : controller.isStageUnlocked(TrainingStage.mockInterview)
-                ? (controller.mockInterviewResult != null
-                    ? 'RETRY READY'
-                    : 'LIVE INTERVIEW')
-                : 'STEP 4 • LOCKED',
+            ? (controller.mockInterviewResult != null
+                  ? 'RETRY READY'
+                  : 'LIVE INTERVIEW')
+            : 'STEP 4 • LOCKED',
         actionText: controller.isMockInterviewPassed
             ? 'View scorecard • Explore →'
             : 'Live camera & AI HR • Start →',
@@ -384,8 +394,8 @@ class _RoadmapTab extends StatelessWidget {
         pillText: controller.isStageCompleted(TrainingStage.grooming)
             ? 'APPROVED'
             : controller.isStageUnlocked(TrainingStage.grooming)
-                ? 'SUBMIT CLIP'
-                : 'STEP 5 • LOCKED',
+            ? 'SUBMIT CLIP'
+            : 'STEP 5 • LOCKED',
         actionText: _reviewAction(
           controller.groomingSubmission.status,
           defaultText: 'Formal attire video • Explore →',
@@ -404,8 +414,8 @@ class _RoadmapTab extends StatelessWidget {
         pillText: controller.isStageCompleted(TrainingStage.nism)
             ? 'VERIFIED'
             : controller.isStageUnlocked(TrainingStage.nism)
-                ? 'EXAM CHECK'
-                : 'STEP 6 • LOCKED',
+            ? 'EXAM CHECK'
+            : 'STEP 6 • LOCKED',
         actionText: _reviewAction(
           controller.nismSubmission.status,
           defaultText: 'NISM V-A chapters • Explore →',
@@ -434,6 +444,8 @@ class _RoadmapTab extends StatelessWidget {
       ),
     ];
 
+    final visibleStages = stages.where((s) => s.isUnlocked).toList();
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
       children: [
@@ -447,7 +459,7 @@ class _RoadmapTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        ...stages.map(
+        ...visibleStages.map(
           (stage) => _CleanStageCard(
             meta: stage,
             isActive: stage.isUnlocked && !stage.isCompleted,
@@ -477,17 +489,12 @@ class _RoadmapTab extends StatelessWidget {
   }
 
   void _open(BuildContext context, Widget screen) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => screen),
-    );
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 }
 
 class _CleanStageCard extends StatelessWidget {
-  const _CleanStageCard({
-    required this.meta,
-    required this.isActive,
-  });
+  const _CleanStageCard({required this.meta, required this.isActive});
 
   final _RoadmapStageMeta meta;
   final bool isActive;

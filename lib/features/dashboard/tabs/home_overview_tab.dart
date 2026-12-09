@@ -37,24 +37,26 @@ class HomeOverviewTab extends StatelessWidget {
           stage: TrainingStage.bankPrep,
         ),
       ),
-      ...controller.selfIntroGuides.map(
-        (m) => _LessonItem(
-          module: m.copyWith(isCompleted: controller.isSelfIntroComplete),
-          badge: 'SPEAKING STUDIO',
-          accent: const Color(0xFF0D9488),
-          icon: Icons.record_voice_over_rounded,
-          stage: TrainingStage.selfIntro,
+      if (controller.isStageUnlocked(TrainingStage.selfIntro))
+        ...controller.selfIntroGuides.map(
+          (m) => _LessonItem(
+            module: m.copyWith(isCompleted: controller.isSelfIntroComplete),
+            badge: 'SPEAKING STUDIO',
+            accent: const Color(0xFF0D9488),
+            icon: Icons.record_voice_over_rounded,
+            stage: TrainingStage.selfIntro,
+          ),
         ),
-      ),
-      ...controller.nismModules.map(
-        (m) => _LessonItem(
-          module: m,
-          badge: 'NISM SERIES V-A',
-          accent: const Color(0xFF7C3AED),
-          icon: Icons.verified_user_rounded,
-          stage: TrainingStage.nism,
+      if (controller.isStageUnlocked(TrainingStage.nism))
+        ...controller.nismModules.map(
+          (m) => _LessonItem(
+            module: m,
+            badge: 'NISM SERIES V-A',
+            accent: const Color(0xFF7C3AED),
+            icon: Icons.verified_user_rounded,
+            stage: TrainingStage.nism,
+          ),
         ),
-      ),
     ];
 
     final completedLessons = allModules
