@@ -315,88 +315,219 @@ class _RichLessonCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent =
         module.isCompleted ? AppColors.success : AppColors.accentBlue;
+    final palette = _lessonBannerPalette(lessonNumber);
+    final bannerIcon = _lessonBannerIcon(lessonNumber);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Card(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        elevation: 0,
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: module.isCompleted
+                    ? AppColors.success.withValues(alpha: 0.35)
+                    : const Color(0xFFE2E8F0),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.05),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: module.isCompleted
-                              ? [
-                                  const Color(0xFF10B981),
-                                  const Color(0xFF059669),
-                                ]
-                              : [
-                                  const Color(0xFF2563EB),
-                                  const Color(0xFF7C3AED),
-                                ],
+                // 16:9 Course Cover Thumbnail Banner
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    height: 138,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: palette,
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          right: -24,
+                          top: -28,
+                          child: Container(
+                            width: 120,
+                            height: 120,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.1),
+                            ),
+                          ),
                         ),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        module.isCompleted
-                            ? Icons.check_rounded
-                            : Icons.play_arrow_rounded,
-                        color: Colors.white,
-                        size: 26,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'LESSON $lessonNumber • ${module.durationLabel.toUpperCase()}',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: accent,
-                              letterSpacing: 0.5,
+                        Positioned(
+                          left: -20,
+                          bottom: -36,
+                          child: Container(
+                            width: 100,
+                            height: 100,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.08),
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            module.title,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.navy,
+                        ),
+                        // Center subtle graphic emblem
+                        Center(
+                          child: Container(
+                            width: 62,
+                            height: 62,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.28),
+                              ),
+                            ),
+                            child: Icon(
+                              bannerIcon,
+                              color: Colors.white,
+                              size: 32,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        // Top-left Lesson Tag
+                        Positioned(
+                          top: 10,
+                          left: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'LESSON $lessonNumber • DAY ${module.dayNumber}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Top-right Duration Pill
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.schedule_rounded,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  module.durationLabel,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Bottom-right Play / Completed Floating Badge
+                        Positioned(
+                          bottom: 10,
+                          right: 10,
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: module.isCompleted
+                                  ? AppColors.success
+                                  : Colors.white,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.2),
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              module.isCompleted
+                                  ? Icons.check_rounded
+                                  : Icons.play_arrow_rounded,
+                              color: module.isCompleted
+                                  ? Colors.white
+                                  : palette.first,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  module.summary,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textSecondary,
-                    height: 1.4,
                   ),
                 ),
                 const SizedBox(height: 12),
+                // Crisp Bold Course / Lesson Title
+                Text(
+                  module.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
+                    color: Color(0xFF0F172A),
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Forge India Connect • Banking Training Track',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Compact Feature Pills (Video Lecture, PDF Notes, Flashcards, Quick Check)
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: const [
                     _MiniTag(
                       icon: Icons.play_circle_filled_rounded,
                       label: 'Video Lecture',
@@ -415,17 +546,45 @@ class _RichLessonCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    module.isCompleted ? 'Open Lesson →' : 'Start Lesson →',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      color: accent,
+                const SizedBox(height: 12),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: module.isCompleted
+                            ? const Color(0xFFECFDF5)
+                            : const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        module.isCompleted ? 'Completed' : 'Included Module',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: module.isCompleted
+                              ? const Color(0xFF059669)
+                              : const Color(0xFF1D4ED8),
+                        ),
+                      ),
                     ),
-                  ),
+                    const Spacer(),
+                    Text(
+                      module.isCompleted
+                          ? 'Review Lesson →'
+                          : 'Start Lesson →',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -433,6 +592,32 @@ class _RichLessonCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  List<Color> _lessonBannerPalette(int index) {
+    switch (index % 4) {
+      case 1:
+        return const [Color(0xFF0F172A), Color(0xFF1D4ED8), Color(0xFF0EA5E9)];
+      case 2:
+        return const [Color(0xFF064E3B), Color(0xFF0D9488), Color(0xFF10B981)];
+      case 3:
+        return const [Color(0xFF312E81), Color(0xFF6D28D9), Color(0xFFA855F7)];
+      default:
+        return const [Color(0xFF7C2D12), Color(0xFFD97706), Color(0xFFF59E0B)];
+    }
+  }
+
+  IconData _lessonBannerIcon(int index) {
+    switch (index % 4) {
+      case 1:
+        return Icons.account_balance_rounded;
+      case 2:
+        return Icons.verified_user_rounded;
+      case 3:
+        return Icons.trending_up_rounded;
+      default:
+        return Icons.handshake_rounded;
+    }
   }
 }
 

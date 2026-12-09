@@ -396,7 +396,7 @@ class HomeOverviewTab extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 176,
+          height: 278,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: allModules.length,
@@ -405,6 +405,7 @@ class HomeOverviewTab extends StatelessWidget {
               final item = allModules[idx];
               return _LessonCarouselCard(
                 item: item,
+                index: idx + 1,
                 onTap: () => _openStage(context, item.stage),
               );
             },
@@ -599,19 +600,27 @@ class _SectionHeader extends StatelessWidget {
 }
 
 class _LessonCarouselCard extends StatelessWidget {
-  const _LessonCarouselCard({required this.item, required this.onTap});
+  const _LessonCarouselCard({
+    required this.item,
+    required this.index,
+    required this.onTap,
+  });
 
   final _LessonItem item;
+  final int index;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final m = item.module;
-    final hasVideo = (m.videoUrl ?? '').trim().isNotEmpty;
-    final hasPdf = (m.pdfUrl ?? '').trim().isNotEmpty;
+    final gradientColors = switch (index % 3) {
+      1 => const [Color(0xFF0F172A), Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
+      2 => const [Color(0xFF064E3B), Color(0xFF0D9488), Color(0xFF10B981)],
+      _ => const [Color(0xFF312E81), Color(0xFF6D28D9), Color(0xFFA855F7)],
+    };
 
     return SizedBox(
-      width: 240,
+      width: 242,
       child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -619,7 +628,7 @@ class _LessonCarouselCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
@@ -627,51 +636,100 @@ class _LessonCarouselCard extends StatelessWidget {
                     ? AppColors.success.withValues(alpha: 0.4)
                     : AppColors.border,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: item.accent.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Text(
-                          item.badge,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            color: item.accent,
-                          ),
-                        ),
+                // Udemy-style Visual Cover Banner
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    height: 98,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: gradientColors,
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    if (m.isCompleted)
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        size: 18,
-                        color: AppColors.success,
-                      )
-                    else
-                      Text(
-                        m.durationLabel,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          right: -18,
+                          top: -18,
+                          child: Container(
+                            width: 82,
+                            height: 82,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.12),
+                            ),
+                          ),
                         ),
-                      ),
-                  ],
+                        Center(
+                          child: Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(
+                              item.icon,
+                              color: Colors.white,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              item.badge,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (m.isCompleted)
+                          const Positioned(
+                            bottom: 8,
+                            right: 8,
+                            child: CircleAvatar(
+                              radius: 13,
+                              backgroundColor: AppColors.success,
+                              child: Icon(
+                                Icons.check_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -679,44 +737,70 @@ class _LessonCarouselCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w800,
-                    height: 1.25,
+                    height: 1.22,
                     color: AppColors.navy,
                   ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 3),
                 Text(
-                  m.summary,
-                  maxLines: 2,
+                  'Forge India Connect • ${m.durationLabel}',
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11.5,
-                    height: 1.3,
+                    fontSize: 11,
                     color: AppColors.textSecondary,
                   ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  children: [
+                    _MiniTag(
+                      icon: Icons.play_circle_filled_rounded,
+                      label: 'Video',
+                      color: item.accent,
+                    ),
+                    const _MiniTag(
+                      icon: Icons.picture_as_pdf_rounded,
+                      label: 'PDF',
+                      color: Color(0xFFDC2626),
+                    ),
+                    const _MiniTag(
+                      icon: Icons.style_rounded,
+                      label: 'Cards',
+                      color: Color(0xFF7C3AED),
+                    ),
+                    const _MiniTag(
+                      icon: Icons.quiz_outlined,
+                      label: 'Quiz',
+                      color: Color(0xFF059669),
+                    ),
+                  ],
                 ),
                 const Spacer(),
                 Row(
                   children: [
-                    if (hasVideo)
-                      _MiniTag(
-                        icon: Icons.play_circle_outline_rounded,
-                        label: 'Video',
-                        color: item.accent,
+                    Flexible(
+                      child: Text(
+                        m.isCompleted ? 'Completed' : 'Included',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: m.isCompleted
+                              ? AppColors.success
+                              : AppColors.textSecondary,
+                        ),
                       ),
-                    if (hasVideo && hasPdf) const SizedBox(width: 6),
-                    if (hasPdf)
-                      const _MiniTag(
-                        icon: Icons.picture_as_pdf_outlined,
-                        label: 'PDF',
-                        color: Color(0xFFDC2626),
-                      ),
-                    const Spacer(),
+                    ),
+                    const SizedBox(width: 6),
                     Text(
-                      m.isCompleted ? 'Revise →' : 'Learn →',
+                      m.isCompleted ? 'Review →' : 'Start Lesson →',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: item.accent,
                       ),
