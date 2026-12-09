@@ -12,9 +12,9 @@ void main() {
     expect(find.text('FIC Banking Training'), findsOneWidget);
     expect(find.text('Sign In to Training'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Sign In to Training'));
+    await tester.ensureVisible(find.text('Explore Demo Preview'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign In to Training'));
+    await tester.tap(find.text('Explore Demo Preview'));
     await tester.pumpAndSettle();
 
     expect(find.text('FIC Training'), findsOneWidget);

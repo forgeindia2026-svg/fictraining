@@ -1156,8 +1156,17 @@ export default function App() {
     return (
       <div className="login-shell">
         <div className="login-card stack">
-          <div className="row">
-            <Building2 size={30} color="#0b2545" />
+          <div className="row" style={{ gap: 12 }}>
+            <img
+              src="/fic-logo.png"
+              alt="Forge India Connect"
+              style={{
+                width: 46,
+                height: 46,
+                borderRadius: 12,
+                objectFit: 'cover',
+              }}
+            />
             <div>
               <h2 style={{ fontSize: 20, color: '#0b2545' }}>
                 FIC Admin Website
@@ -1221,9 +1230,16 @@ export default function App() {
     <div className="layout">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-icon">
-            <Building2 size={20} color="#60a5fa" />
-          </div>
+          <img
+            src="/fic-logo.png"
+            alt="Forge India Connect"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 10,
+              objectFit: 'cover',
+            }}
+          />
           <div>
             <h1>FIC Admin Portal</h1>
             <span>
