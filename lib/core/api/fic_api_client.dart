@@ -14,8 +14,8 @@ class ApiException implements Exception {
 
 class FicApiClient {
   FicApiClient({String? baseUrl, http.Client? httpClient})
-      : baseUrl = baseUrl ?? defaultBaseUrl(),
-        _client = httpClient ?? http.Client();
+    : baseUrl = baseUrl ?? defaultBaseUrl(),
+      _client = httpClient ?? http.Client();
 
   String baseUrl;
   final http.Client _client;
@@ -35,6 +35,10 @@ class FicApiClient {
 
   void clearSession() {
     _accessToken = null;
+  }
+
+  void restoreSessionToken(String token) {
+    _accessToken = token.trim().isEmpty ? null : token.trim();
   }
 
   Future<void> pingHealth() async {
@@ -65,7 +69,8 @@ class FicApiClient {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
-        message = (decoded['message'] ?? decoded['error'] ?? message).toString();
+        message = (decoded['message'] ?? decoded['error'] ?? message)
+            .toString();
       }
     } catch (_) {}
     throw ApiException(message, statusCode: response.statusCode);
@@ -124,10 +129,7 @@ class FicApiClient {
 
   Future<Map<String, dynamic>> fetchDashboard() async {
     final res = await _client
-        .get(
-          Uri.parse('$baseUrl/candidate/dashboard'),
-          headers: _headers(),
-        )
+        .get(Uri.parse('$baseUrl/candidate/dashboard'), headers: _headers())
         .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;
   }
@@ -245,10 +247,15 @@ class FicApiClient {
           body: jsonEncode({'text': text}),
         )
         .timeout(const Duration(seconds: 20));
-    if (res.statusCode >= 200 && res.statusCode < 300 && res.bodyBytes.isNotEmpty) {
+    if (res.statusCode >= 200 &&
+        res.statusCode < 300 &&
+        res.bodyBytes.isNotEmpty) {
       return res.bodyBytes;
     }
-    throw ApiException('Neural TTS failed (${res.statusCode})', statusCode: res.statusCode);
+    throw ApiException(
+      'Neural TTS failed (${res.statusCode})',
+      statusCode: res.statusCode,
+    );
   }
 
   Future<Map<String, dynamic>> evaluateMockInterviewWithAi(
@@ -374,7 +381,9 @@ class FicApiClient {
             headers: _headers(),
           )
           .timeout(const Duration(seconds: 10));
-      if (res.statusCode >= 200 && res.statusCode < 300 && res.body.isNotEmpty) {
+      if (res.statusCode >= 200 &&
+          res.statusCode < 300 &&
+          res.body.isNotEmpty) {
         return jsonDecode(res.body) as Map<String, dynamic>;
       }
     } catch (_) {}
@@ -435,10 +444,7 @@ class FicApiClient {
         .post(
           Uri.parse('$baseUrl/candidate/media/presigned-upload'),
           headers: _headers(),
-          body: jsonEncode({
-            'category': category,
-            'fileName': fileName,
-          }),
+          body: jsonEncode({'category': category, 'fileName': fileName}),
         )
         .timeout(const Duration(seconds: 60));
     return _decodeResponse(res) as Map<String, dynamic>;

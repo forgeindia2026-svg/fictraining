@@ -22,7 +22,7 @@ public class JwtService {
 
     public JwtService(
             @Value("${fic.jwt.secret}") String secret,
-            @Value("${fic.jwt.expiration-minutes:720}") long expirationMinutes) {
+            @Value("${fic.jwt.expiration-minutes:43200}") long expirationMinutes) {
         this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
         this.expirationMinutes = expirationMinutes;
     }

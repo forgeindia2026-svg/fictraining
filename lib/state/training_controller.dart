@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../core/api/fic_api_client.dart';
+import '../core/storage/session_storage.dart';
 import '../models/training_models.dart';
 
 class TrainingController extends ChangeNotifier {
@@ -26,6 +27,9 @@ class TrainingController extends ChangeNotifier {
 
   bool _isSyncing = false;
   bool get isSyncing => _isSyncing;
+
+  bool _isRestoringSession = false;
+  bool get isRestoringSession => _isRestoringSession;
 
   String? _lastSyncMessage;
   String? get lastSyncMessage => _lastSyncMessage;
@@ -317,6 +321,7 @@ class TrainingController extends ChangeNotifier {
       }
       _isLiveMode = true;
       await refreshFromBackend();
+      await _persistActiveSession();
       return null;
     } on ApiException catch (e) {
       apiClient.clearSession();
@@ -449,11 +454,80 @@ class TrainingController extends ChangeNotifier {
         }).toList();
       } catch (_) {}
       _lastSyncMessage = 'Synced with Spring Boot API';
+      await _persistActiveSession();
+    } on ApiException catch (e) {
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        logout();
+        return;
+      }
+      _lastSyncMessage = 'Sync warning: $e';
     } catch (e) {
       _lastSyncMessage = 'Sync warning: $e';
     } finally {
       _isSyncing = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> _persistActiveSession() async {
+    final token = apiClient.accessToken;
+    final cand = _candidate;
+    if (!_isLiveMode || token == null || token.isEmpty || cand == null) return;
+    await writePersistedSession({
+      'accessToken': token,
+      'baseUrl': apiClient.baseUrl,
+      'loginId': cand.loginId,
+      'fullName': cand.fullName,
+      'email': cand.email,
+      'phone': cand.phone,
+      'bankId': cand.bank.id,
+      'bankName': cand.bank.name,
+      'bankCode': cand.bank.code,
+      'bankRoleTitle': cand.bank.roleTitle,
+      'bankTagline': cand.bank.tagline,
+    });
+  }
+
+  Future<void> restoreSavedSession() async {
+    _isRestoringSession = true;
+    notifyListeners();
+    try {
+      final saved = await readPersistedSession();
+      if (saved == null) return;
+      final token = (saved['accessToken'] ?? '').toString().trim();
+      final loginId = (saved['loginId'] ?? '').toString().trim();
+      if (token.isEmpty || loginId.isEmpty) return;
+
+      final savedUrl = (saved['baseUrl'] ?? '').toString().trim();
+      if (savedUrl.isNotEmpty) {
+        apiClient.setBaseUrl(savedUrl);
+      }
+      apiClient.restoreSessionToken(token);
+      _isLiveMode = true;
+      _bankPrepModules = [];
+      _candidate = CandidateProfile(
+        loginId: loginId,
+        fullName: (saved['fullName'] ?? 'FIC Candidate').toString(),
+        email: (saved['email'] ?? '').toString(),
+        phone: (saved['phone'] ?? '').toString(),
+        bank: BankTrack(
+          id: (saved['bankId'] ?? 'bank-hdfc').toString(),
+          name: (saved['bankName'] ?? 'HDFC Bank').toString(),
+          code: (saved['bankCode'] ?? 'HDFC').toString(),
+          roleTitle:
+              (saved['bankRoleTitle'] ?? 'Banking Recruitment Track').toString(),
+          tagline: (saved['bankTagline'] ?? '').toString(),
+        ),
+      );
+      _isRestoringSession = false;
+      notifyListeners();
+      // Refresh latest progress/modules silently in background
+      await refreshFromBackend();
+    } finally {
+      if (_isRestoringSession) {
+        _isRestoringSession = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -627,6 +701,7 @@ class TrainingController extends ChangeNotifier {
 
   void logout() {
     apiClient.clearSession();
+    clearPersistedSession();
     _isLiveMode = false;
     _candidate = null;
     _bankPrepModules = _initialBankPrepModules();

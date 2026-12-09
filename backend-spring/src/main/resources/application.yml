@@ -27,7 +27,7 @@ spring:
 fic:
   jwt:
     secret: ${JWT_SECRET:fic-banking-training-super-secret-signing-key-change-in-prod-2026}
-    expiration-minutes: 720
+    expiration-minutes: 43200
   s3:
     bucket: ${AWS_S3_BUCKET:fic-banking-training-media}
     region: ${AWS_REGION:ap-south-1}

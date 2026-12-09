@@ -219,7 +219,7 @@ export default function App() {
     token?: string;
   } | null>(() => {
     try {
-      const saved = sessionStorage.getItem('fic_admin_session');
+      const saved = localStorage.getItem('fic_admin_session');
       return saved ? JSON.parse(saved) : null;
     } catch {
       return null;
@@ -566,7 +566,7 @@ export default function App() {
           mode: 'LIVE' as const,
           token: res.accessToken,
         };
-        sessionStorage.setItem('fic_admin_session', JSON.stringify(session));
+        localStorage.setItem('fic_admin_session', JSON.stringify(session));
         setAdminUser(session);
         void loadLiveBanksAndModules(res.accessToken);
       } catch (err) {
@@ -583,7 +583,7 @@ export default function App() {
       fullName: 'FIC Operations Admin',
       mode: 'DEMO' as const,
     };
-    sessionStorage.setItem('fic_admin_session', JSON.stringify(demoSession));
+    localStorage.setItem('fic_admin_session', JSON.stringify(demoSession));
     setAdminUser(demoSession);
   }
 
@@ -1893,7 +1893,7 @@ export default function App() {
           <button
             className="nav-btn"
             onClick={() => {
-              sessionStorage.removeItem('fic_admin_session');
+              localStorage.removeItem('fic_admin_session');
               setAdminUser(null);
             }}
           >
