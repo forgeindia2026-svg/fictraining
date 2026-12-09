@@ -11,9 +11,14 @@ import '../../models/training_models.dart';
 import '../../state/training_controller.dart';
 
 class BankPrepScreen extends StatefulWidget {
-  const BankPrepScreen({super.key, required this.controller});
+  const BankPrepScreen({
+    super.key,
+    required this.controller,
+    this.initialModuleIndex,
+  });
 
   final TrainingController controller;
+  final int? initialModuleIndex;
 
   @override
   State<BankPrepScreen> createState() => _BankPrepScreenState();
@@ -21,6 +26,30 @@ class BankPrepScreen extends StatefulWidget {
 
 class _BankPrepScreenState extends State<BankPrepScreen> {
   int _selectedDay = 1;
+  bool _openedInitialModule = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final idx = widget.initialModuleIndex;
+    if (idx != null &&
+        idx >= 0 &&
+        idx < widget.controller.bankPrepModules.length) {
+      _selectedDay = widget.controller.bankPrepModules[idx].dayNumber;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _openedInitialModule) return;
+        _openedInitialModule = true;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => _LessonPlayerScreen(
+              controller: widget.controller,
+              moduleIndex: idx,
+            ),
+          ),
+        );
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
