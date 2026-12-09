@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:http/http.dart' as http;
+import 'package:printing/printing.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/pdf_helper.dart';
@@ -147,6 +149,7 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
                   return _RichLessonCard(
                     lessonNumber: globalIndex + 1,
                     module: module,
+                    isLiveMode: widget.controller.isLiveMode,
                     onOpen: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => _LessonPlayerScreen(
@@ -225,11 +228,13 @@ class _RichLessonCard extends StatelessWidget {
   const _RichLessonCard({
     required this.lessonNumber,
     required this.module,
+    required this.isLiveMode,
     required this.onOpen,
   });
 
   final int lessonNumber;
   final StudyModule module;
+  final bool isLiveMode;
   final VoidCallback onOpen;
 
   @override
@@ -306,23 +311,26 @@ class _RichLessonCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                // Compact Feature Pills (Video Lecture, PDF Notes, Quick Check)
+                // Compact Feature Pills (reflect only real uploaded assets in Live Mode)
                 Wrap(
                   spacing: 7,
                   runSpacing: 7,
-                  children: const [
-                    _MiniTag(
-                      icon: Icons.play_circle_filled_rounded,
-                      label: 'Video Lecture',
-                    ),
-                    _MiniTag(
-                      icon: Icons.picture_as_pdf_rounded,
-                      label: 'PDF Notes',
-                    ),
-                    _MiniTag(
-                      icon: Icons.quiz_outlined,
-                      label: 'Quick Check',
-                    ),
+                  children: [
+                    if ((module.videoUrl ?? '').trim().isNotEmpty)
+                      const _MiniTag(
+                        icon: Icons.play_circle_filled_rounded,
+                        label: 'Video Lecture',
+                      ),
+                    if ((module.pdfUrl ?? '').trim().isNotEmpty || !isLiveMode)
+                      const _MiniTag(
+                        icon: Icons.picture_as_pdf_rounded,
+                        label: 'PDF Notes',
+                      ),
+                    if (module.demoQuestion != null || !isLiveMode)
+                      const _MiniTag(
+                        icon: Icons.quiz_outlined,
+                        label: 'Quick Check',
+                      ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -627,7 +635,8 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               // Real Embedded 16:9 Video Lecture Player
-              ClipRRect(
+              if ((module.videoUrl ?? '').trim().isNotEmpty)
+                ClipRRect(
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
                   color: const Color(0xFF0B1120),
@@ -854,35 +863,38 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              style: FilledButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 12,
+                          if ((module.pdfUrl ?? '').trim().isNotEmpty ||
+                              !widget.controller.isLiveMode) ...[
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                                onPressed: () => _openPdfStudySheet(module),
+                                icon: const Icon(
+                                  Icons.picture_as_pdf_rounded,
+                                  color: AppColors.danger,
+                                  size: 17,
                                 ),
-                              ),
-                              onPressed: () => _openPdfStudySheet(module),
-                              icon: const Icon(
-                                Icons.picture_as_pdf_rounded,
-                                color: AppColors.danger,
-                                size: 17,
-                              ),
-                              label: const Text(
-                                'PDF Notes',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
+                                label: const Text(
+                                  'PDF Notes',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
+                            const SizedBox(width: 10),
+                          ],
                           Expanded(
                             child: FilledButton.tonalIcon(
                               style: FilledButton.styleFrom(
@@ -1245,6 +1257,51 @@ class _PdfDocumentViewerScreen extends StatefulWidget {
 class _PdfDocumentViewerScreenState extends State<_PdfDocumentViewerScreen> {
   double _fontScale = 1.0;
   bool _isDownloading = false;
+  Uint8List? _realPdfBytes;
+  bool _loadingRealPdf = false;
+  String? _realPdfError;
+
+  bool get _hasRealPdfUrl =>
+      widget.module.pdfUrl != null && widget.module.pdfUrl!.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_hasRealPdfUrl) {
+      _fetchRealPdfBytes();
+    }
+  }
+
+  Future<void> _fetchRealPdfBytes() async {
+    setState(() {
+      _loadingRealPdf = true;
+      _realPdfError = null;
+    });
+    try {
+      final res = await http
+          .get(Uri.parse(widget.module.pdfUrl!.trim()))
+          .timeout(const Duration(seconds: 30));
+      if (res.statusCode >= 200 &&
+          res.statusCode < 300 &&
+          res.bodyBytes.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            _realPdfBytes = res.bodyBytes;
+            _loadingRealPdf = false;
+          });
+        }
+      } else {
+        throw Exception('HTTP ${res.statusCode}');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loadingRealPdf = false;
+          _realPdfError = 'Unable to preview PDF inline ($e). Tap Open PDF below.';
+        });
+      }
+    }
+  }
 
   Future<void> _downloadPdf() async {
     setState(() => _isDownloading = true);
@@ -1361,7 +1418,63 @@ class _PdfDocumentViewerScreenState extends State<_PdfDocumentViewerScreen> {
           ),
         ),
       ),
-      body: ListView(
+      body: hasRealPdfUrl
+          ? _loadingRealPdf
+              ? const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 12),
+                      Text(
+                        'Loading uploaded PDF Study Notes...',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : _realPdfBytes != null
+                  ? PdfPreview(
+                      build: (_) async => _realPdfBytes!,
+                      canChangeOrientation: false,
+                      canChangePageFormat: false,
+                      canDebug: false,
+                      allowPrinting: true,
+                      allowSharing: true,
+                      pdfFileName: fileName,
+                    )
+                  : Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.picture_as_pdf_rounded,
+                              size: 48,
+                              color: AppColors.danger,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              _realPdfError ?? 'Tap below to open your PDF document.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: AppColors.navy),
+                            ),
+                            const SizedBox(height: 14),
+                            ElevatedButton.icon(
+                              onPressed: () =>
+                                  FicPdfHelper.openExternalPdf(widget.module.pdfUrl!),
+                              icon: const Icon(Icons.open_in_new_rounded),
+                              label: const Text('Open PDF Document'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+          : ListView(
         padding: const EdgeInsets.all(16),
         children: [
           // A4-Style Document Page 1

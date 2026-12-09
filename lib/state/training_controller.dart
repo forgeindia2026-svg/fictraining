@@ -360,6 +360,11 @@ class TrainingController extends ChangeNotifier {
           final resolvedThumbUrl = thumbKey.isEmpty
               ? null
               : apiClient.resolveMediaUrl(thumbKey);
+          final pdfKey = (m['pdfS3Key'] ?? '').toString().trim();
+          final resolvedPdfUrl = pdfKey.isNotEmpty
+              ? apiClient.resolveMediaUrl(pdfKey)
+              : (type == 'PDF' ? resolvedUrl : null);
+          final resolvedVideoUrl = type == 'VIDEO' ? resolvedUrl : null;
           final title = (m['title'] ?? 'Banking Lesson').toString();
           final rawQ = (m['demoQuestion'] ?? '').toString().trim();
           QuizQuestion? parsedDemoQ;
@@ -391,15 +396,16 @@ class TrainingController extends ChangeNotifier {
             dayNumber: (m['dayNumber'] as num?)?.toInt() ?? 1,
             dayTitle: rawDayTitle.isEmpty ? null : rawDayTitle,
             title: title,
-            durationLabel: type == 'VIDEO'
-                ? 'Video Lecture'
-                : 'PDF Study Guide',
-            summary:
-                'Admin-published ${type == 'VIDEO' ? 'video lecture' : 'PDF study material'} for ${_candidate?.bank.name ?? 'your assigned bank'}.',
-            videoUrl: type == 'VIDEO' ? resolvedUrl : null,
+            durationLabel: resolvedVideoUrl != null && resolvedPdfUrl != null
+                ? 'Video + PDF'
+                : (type == 'VIDEO' ? 'Video Lecture' : 'PDF Study Guide'),
+            summary: resolvedVideoUrl != null && resolvedPdfUrl != null
+                ? 'Admin-published video lecture & PDF study notes for ${_candidate?.bank.name ?? 'your assigned bank'}.'
+                : 'Admin-published ${type == 'VIDEO' ? 'video lecture' : 'PDF study material'} for ${_candidate?.bank.name ?? 'your assigned bank'}.',
+            videoUrl: resolvedVideoUrl,
             thumbnailUrl: resolvedThumbUrl,
-            pdfTitle: type == 'PDF' ? '$title.pdf' : '$title.pdf',
-            pdfUrl: type == 'PDF' ? resolvedUrl : null,
+            pdfTitle: '$title.pdf',
+            pdfUrl: resolvedPdfUrl,
             demoQuestion: parsedDemoQ,
             keyPoints: const [
               'Watch the full Admin-published lecture or read the attached PDF study guide.',
@@ -423,6 +429,10 @@ class TrainingController extends ChangeNotifier {
           final resolvedIntroThumb = introThumbKey.isEmpty
               ? null
               : apiClient.resolveMediaUrl(introThumbKey);
+          final introPdfKey = (m['pdfS3Key'] ?? '').toString().trim();
+          final resolvedIntroPdf = introPdfKey.isNotEmpty
+              ? apiClient.resolveMediaUrl(introPdfKey)
+              : (type == 'PDF' ? resolvedUrl : null);
           return StudyModule(
             id: (m['id'] ?? title).toString(),
             dayNumber: 1,
@@ -432,7 +442,8 @@ class TrainingController extends ChangeNotifier {
                 'Uploaded by your FIC Admin to demonstrate a winning self-introduction.',
             videoUrl: type == 'VIDEO' ? resolvedUrl : null,
             thumbnailUrl: resolvedIntroThumb,
-            pdfTitle: type == 'PDF' ? title : null,
+            pdfTitle: '$title.pdf',
+            pdfUrl: resolvedIntroPdf,
             keyPoints: const [],
           );
         }).toList();

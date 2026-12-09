@@ -409,6 +409,7 @@ class HomeOverviewTab extends StatelessWidget {
               return _LessonCarouselCard(
                 item: item,
                 index: idx + 1,
+                isLiveMode: controller.isLiveMode,
                 onTap: () => _openStage(context, item.stage),
               );
             },
@@ -606,11 +607,13 @@ class _LessonCarouselCard extends StatelessWidget {
   const _LessonCarouselCard({
     required this.item,
     required this.index,
+    required this.isLiveMode,
     required this.onTap,
   });
 
   final _LessonItem item;
   final int index;
+  final bool isLiveMode;
   final VoidCallback onTap;
 
   @override
@@ -688,21 +691,24 @@ class _LessonCarouselCard extends StatelessWidget {
                   spacing: 5,
                   runSpacing: 4,
                   children: [
-                    _MiniTag(
-                      icon: Icons.play_circle_filled_rounded,
-                      label: 'Video',
-                      color: item.accent,
-                    ),
-                    const _MiniTag(
-                      icon: Icons.picture_as_pdf_rounded,
-                      label: 'PDF',
-                      color: Color(0xFFDC2626),
-                    ),
-                    const _MiniTag(
-                      icon: Icons.quiz_outlined,
-                      label: 'Quiz',
-                      color: Color(0xFF059669),
-                    ),
+                    if ((m.videoUrl ?? '').trim().isNotEmpty)
+                      _MiniTag(
+                        icon: Icons.play_circle_filled_rounded,
+                        label: 'Video',
+                        color: item.accent,
+                      ),
+                    if ((m.pdfUrl ?? '').trim().isNotEmpty || !isLiveMode)
+                      const _MiniTag(
+                        icon: Icons.picture_as_pdf_rounded,
+                        label: 'PDF',
+                        color: Color(0xFFDC2626),
+                      ),
+                    if (m.demoQuestion != null || !isLiveMode)
+                      const _MiniTag(
+                        icon: Icons.quiz_outlined,
+                        label: 'Quiz',
+                        color: Color(0xFF059669),
+                      ),
                   ],
                 ),
                 const Spacer(),

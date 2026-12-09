@@ -171,6 +171,7 @@ interface TrainingContentItem {
   contentType: 'VIDEO' | 'PDF';
   title: string;
   mediaUrl: string;
+  pdfUrl?: string;
   thumbnailUrl?: string;
   demoQuestion?: string;
   demoOptionA?: string;
@@ -297,6 +298,7 @@ export default function App() {
   const [modType, setModType] = useState<'VIDEO' | 'PDF'>('VIDEO');
   const [modTitle, setModTitle] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedPdfFile, setSelectedPdfFile] = useState<File | null>(null);
   const [customThumbFile, setCustomThumbFile] = useState<File | null>(null);
   const [autoThumbFile, setAutoThumbFile] = useState<File | null>(null);
   const [thumbPreviewUrl, setThumbPreviewUrl] = useState<string | null>(null);
@@ -814,6 +816,7 @@ export default function App() {
           contentType: 'VIDEO' | 'PDF';
           title: string;
           s3Key: string;
+          pdfS3Key?: string;
           thumbnailS3Key?: string;
           demoQuestion?: string;
           demoOptionA?: string;
@@ -835,6 +838,15 @@ export default function App() {
             mediaUrl: m.s3Key.startsWith('/')
               ? `${apiOrigin}${m.s3Key}`
               : m.s3Key,
+            pdfUrl: m.pdfS3Key
+              ? m.pdfS3Key.startsWith('/')
+                ? `${apiOrigin}${m.pdfS3Key}`
+                : m.pdfS3Key
+              : m.contentType === 'PDF'
+              ? m.s3Key.startsWith('/')
+                ? `${apiOrigin}${m.s3Key}`
+                : m.s3Key
+              : undefined,
             thumbnailUrl: m.thumbnailS3Key
               ? m.thumbnailS3Key.startsWith('/')
                 ? `${apiOrigin}${m.thumbnailS3Key}`
@@ -1008,13 +1020,14 @@ export default function App() {
 
   async function handleSelectModuleFile(file: File | null) {
     setSelectedFile(file);
-    if (!file || modType !== 'VIDEO') {
+    if (!file) {
       if (!customThumbFile) {
         setAutoThumbFile(null);
         setThumbPreviewUrl(null);
       }
       return;
     }
+    setModType('VIDEO');
     const autoThumb = await extractAutoVideoThumbnail(file);
     setAutoThumbFile(autoThumb);
     if (!customThumbFile && autoThumb) {
@@ -1061,15 +1074,46 @@ export default function App() {
     }
   }
 
+  async function handleUploadExistingPdf(moduleId: string, file: File | null) {
+    if (!file) return;
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      try {
+        const fd = new FormData();
+        fd.append('pdfFile', file);
+        const res = await fetch(`${API_BASE_URL}/admin/modules/${moduleId}/pdf`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminUser.token}` },
+          body: fd,
+        });
+        if (!res.ok) throw new Error(`Status ${res.status}`);
+        await loadLiveBanksAndModules(adminUser.token);
+        setUploadStatus(`PDF Notes "${file.name}" attached and live in Candidate App!`);
+      } catch (err) {
+        setUploadStatus(
+          `PDF upload failed: ${err instanceof Error ? err.message : 'Server error'}`
+        );
+      }
+    } else {
+      const localUrl = URL.createObjectURL(file);
+      setContentItems((prev) =>
+        prev.map((m) => (m.id === moduleId ? { ...m, pdfUrl: localUrl } : m))
+      );
+      setUploadStatus(`PDF Notes "${file.name}" attached (Demo Mode).`);
+    }
+  }
+
   async function handleAddContent(e: React.FormEvent) {
     e.preventDefault();
-    if (!modTitle.trim() || !selectedFile) {
-      setUploadStatus('Please enter a Lesson Title and choose a Video or PDF file.');
+    if (!modTitle.trim() || (!selectedFile && !selectedPdfFile)) {
+      setUploadStatus(
+        'Please enter a Lesson Title and choose a Video Lecture and/or PDF Study Notes.'
+      );
       return;
     }
 
     setIsUploadingFile(true);
     setUploadStatus(null);
+    const effectiveType: 'VIDEO' | 'PDF' = selectedFile ? 'VIDEO' : 'PDF';
 
     try {
       if (adminUser?.mode === 'LIVE' && adminUser.token) {
@@ -1081,7 +1125,7 @@ export default function App() {
           formData.append('dayTitle', modDayTitle.trim());
         }
         formData.append('title', modTitle.trim());
-        formData.append('contentType', modType);
+        formData.append('contentType', effectiveType);
         if (modCategory === 'BANK_PREP' && modDemoQ.trim()) {
           formData.append('demoQuestion', modDemoQ.trim());
           formData.append('demoOptionA', modOptA.trim());
@@ -1090,9 +1134,15 @@ export default function App() {
           if (modOptD.trim()) formData.append('demoOptionD', modOptD.trim());
           formData.append('demoCorrectIndex', modCorrectIdx);
         }
-        formData.append('file', selectedFile);
-        const thumbToUpload =
-          modType === 'VIDEO' ? customThumbFile ?? autoThumbFile : null;
+        if (selectedFile) {
+          formData.append('file', selectedFile);
+        }
+        if (selectedPdfFile) {
+          formData.append('pdfFile', selectedPdfFile);
+        }
+        const thumbToUpload = selectedFile
+          ? customThumbFile ?? autoThumbFile
+          : null;
         if (thumbToUpload) {
           formData.append('thumbnail', thumbToUpload);
         }
@@ -1104,12 +1154,20 @@ export default function App() {
         });
         if (!res.ok) throw new Error('Upload failed on backend');
         await loadLiveBanksAndModules(adminUser.token);
-        setUploadStatus(`Uploaded "${selectedFile.name}" and published to Candidate App!`);
+        const parts = [
+          selectedFile ? `Video "${selectedFile.name}"` : null,
+          selectedPdfFile ? `PDF "${selectedPdfFile.name}"` : null,
+        ].filter(Boolean);
+        setUploadStatus(`Uploaded ${parts.join(' + ')} and published to Candidate App!`);
       } else {
         const bank = banks.find((b) => b.id === modBankId) ?? banks[0];
-        const blobUrl = URL.createObjectURL(selectedFile);
-        const activeThumb =
-          modType === 'VIDEO' ? customThumbFile ?? autoThumbFile : null;
+        const vidUrl = selectedFile ? URL.createObjectURL(selectedFile) : '';
+        const pdfBlobUrl = selectedPdfFile
+          ? URL.createObjectURL(selectedPdfFile)
+          : undefined;
+        const activeThumb = selectedFile
+          ? customThumbFile ?? autoThumbFile
+          : null;
         setContentItems((prev) => [
           {
             id: `mod-${Date.now()}`,
@@ -1120,9 +1178,10 @@ export default function App() {
                 ? modDayTitle.trim()
                 : undefined,
             category: modCategory,
-            contentType: modType,
+            contentType: effectiveType,
             title: modTitle.trim(),
-            mediaUrl: blobUrl,
+            mediaUrl: vidUrl || pdfBlobUrl || '',
+            pdfUrl: pdfBlobUrl,
             thumbnailUrl: activeThumb ? URL.createObjectURL(activeThumb) : undefined,
             demoQuestion: modCategory === 'BANK_PREP' && modDemoQ.trim() ? modDemoQ.trim() : undefined,
             demoOptionA: modOptA.trim() || undefined,
@@ -1133,10 +1192,11 @@ export default function App() {
           },
           ...prev,
         ]);
-        setUploadStatus(`Added "${selectedFile.name}" (Demo Mode preview ready).`);
+        setUploadStatus('Lesson published (Demo Mode preview ready).');
       }
       setModTitle('');
       setSelectedFile(null);
+      setSelectedPdfFile(null);
       setCustomThumbFile(null);
       setAutoThumbFile(null);
       setThumbPreviewUrl(null);
@@ -2215,29 +2275,7 @@ export default function App() {
                         marginBottom: 5,
                       }}
                     >
-                      3. Material Type
-                    </label>
-                    <select
-                      className="select"
-                      value={modType}
-                      onChange={(e) =>
-                        setModType(e.target.value as 'VIDEO' | 'PDF')
-                      }
-                    >
-                      <option value="VIDEO">Video Lecture (.mp4)</option>
-                      <option value="PDF">PDF Study Material (.pdf)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        marginBottom: 5,
-                      }}
-                    >
-                      4. Lesson Title *
+                      3. Lesson Title *
                     </label>
                     <input
                       className="input"
@@ -2249,47 +2287,105 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Friendly File Upload Box */}
-                <label
+                {/* Dual Upload Boxes: Video Lecture + Lesson PDF Study Notes */}
+                <div
                   style={{
                     marginTop: 14,
-                    display: 'flex',
-                    alignItems: 'center',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
                     gap: 14,
-                    padding: '18px 20px',
-                    borderRadius: 12,
-                    border: '2px dashed #94a3b8',
-                    background: '#f8fafc',
-                    cursor: 'pointer',
                   }}
                 >
-                  <UploadCloud size={28} color="#1d63dc" />
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>
-                      {selectedFile
-                        ? `Selected: ${selectedFile.name} (${(
-                            selectedFile.size /
-                            (1024 * 1024)
-                          ).toFixed(2)} MB)`
-                        : `Click to choose ${
-                            modType === 'VIDEO' ? 'MP4 Video' : 'PDF Document'
-                          } from your computer`}
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      padding: '16px 18px',
+                      borderRadius: 12,
+                      border: selectedFile
+                        ? '2px solid #2563eb'
+                        : '2px dashed #94a3b8',
+                      background: selectedFile ? '#eff6ff' : '#f8fafc',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Video size={26} color="#1d4ed8" />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: 13.5,
+                          color: '#0f172a',
+                        }}
+                      >
+                        {selectedFile
+                          ? `Video: ${selectedFile.name} (${(
+                              selectedFile.size /
+                              (1024 * 1024)
+                            ).toFixed(2)} MB)`
+                          : '4A. Upload Lesson Video (.mp4)'}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b' }}>
+                        MP4 / WebM up to 150 MB (Optional if PDF-only)
+                      </div>
                     </div>
-                    <div style={{ fontSize: 12, color: '#64748b' }}>
-                      Supported: {modType === 'VIDEO' ? 'MP4 / WebM up to 150 MB' : 'PDF up to 50 MB'}
-                    </div>
-                  </div>
-                  <input
-                    type="file"
-                    accept={modType === 'VIDEO' ? 'video/mp4,video/webm' : 'application/pdf'}
-                    style={{ display: 'none' }}
-                    onChange={(e) =>
-                      void handleSelectModuleFile(e.target.files?.[0] ?? null)
-                    }
-                  />
-                </label>
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm"
+                      style={{ display: 'none' }}
+                      onChange={(e) =>
+                        void handleSelectModuleFile(e.target.files?.[0] ?? null)
+                      }
+                    />
+                  </label>
 
-                {modType === 'VIDEO' && (
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      padding: '16px 18px',
+                      borderRadius: 12,
+                      border: selectedPdfFile
+                        ? '2px solid #059669'
+                        : '2px dashed #94a3b8',
+                      background: selectedPdfFile ? '#ecfdf5' : '#f8fafc',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <BookOpen size={26} color="#059669" />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: 13.5,
+                          color: '#0f172a',
+                        }}
+                      >
+                        {selectedPdfFile
+                          ? `PDF Notes: ${selectedPdfFile.name} (${(
+                              selectedPdfFile.size /
+                              (1024 * 1024)
+                            ).toFixed(2)} MB)`
+                          : '4B. Upload Lesson PDF Notes (.pdf)'}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b' }}>
+                        Attach real PDF notes to this lesson (up to 50 MB)
+                      </div>
+                    </div>
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      style={{ display: 'none' }}
+                      onChange={(e) =>
+                        setSelectedPdfFile(e.target.files?.[0] ?? null)
+                      }
+                    />
+                  </label>
+                </div>
+
+                {(selectedFile || modType === 'VIDEO') && (
                   <div
                     style={{
                       marginTop: 14,
@@ -2631,15 +2727,14 @@ export default function App() {
                           : 'NISM Material'}
                       </td>
                       <td>
-                        <span
-                          className={`pill ${
-                            item.contentType === 'VIDEO'
-                              ? 'pill-progress'
-                              : 'pill-ready'
-                          }`}
-                        >
-                          {item.contentType}
-                        </span>
+                        <div className="row" style={{ gap: 5 }}>
+                          {item.contentType === 'VIDEO' && (
+                            <span className="pill pill-progress">VIDEO</span>
+                          )}
+                          {(item.contentType === 'PDF' || item.pdfUrl) && (
+                            <span className="pill pill-ready">PDF</span>
+                          )}
+                        </div>
                       </td>
                       <td style={{ fontWeight: 600 }}>
                         <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
@@ -2703,6 +2798,34 @@ export default function App() {
                                 }
                               />
                             </label>
+                          )}
+                          <label
+                            className="btn btn-outline"
+                            style={{ padding: '6px 10px', cursor: 'pointer' }}
+                          >
+                            {item.pdfUrl ? 'Change PDF' : '+ Attach PDF'}
+                            <input
+                              type="file"
+                              accept="application/pdf,.pdf"
+                              style={{ display: 'none' }}
+                              onChange={(e) =>
+                                void handleUploadExistingPdf(
+                                  item.id,
+                                  e.target.files?.[0] ?? null
+                                )
+                              }
+                            />
+                          </label>
+                          {item.pdfUrl && item.contentType === 'VIDEO' && (
+                            <a
+                              href={item.pdfUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-outline"
+                              style={{ padding: '6px 10px', textDecoration: 'none' }}
+                            >
+                              <ExternalLink size={14} /> PDF
+                            </a>
                           )}
                           <a
                             href={item.mediaUrl}

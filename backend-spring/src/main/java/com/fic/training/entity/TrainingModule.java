@@ -33,6 +33,9 @@ public class TrainingModule {
     @Column(name = "s3_key")
     private String s3Key;
 
+    @Column(name = "pdf_s3_key", length = 500)
+    private String pdfS3Key;
+
     @Column(name = "thumbnail_s3_key", length = 500)
     private String thumbnailS3Key;
 
@@ -73,6 +76,8 @@ public class TrainingModule {
     public void setContentType(String contentType) { this.contentType = contentType; }
     public String getS3Key() { return s3Key; }
     public void setS3Key(String s3Key) { this.s3Key = s3Key; }
+    public String getPdfS3Key() { return pdfS3Key; }
+    public void setPdfS3Key(String pdfS3Key) { this.pdfS3Key = pdfS3Key; }
     public String getThumbnailS3Key() { return thumbnailS3Key; }
     public void setThumbnailS3Key(String thumbnailS3Key) { this.thumbnailS3Key = thumbnailS3Key; }
     public int getSequenceOrder() { return sequenceOrder; }

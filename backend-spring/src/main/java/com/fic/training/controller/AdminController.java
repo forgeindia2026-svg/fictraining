@@ -84,6 +84,7 @@ public class AdminController {
             @NotBlank String title,
             @NotBlank String contentType,
             @NotBlank String s3Key,
+            String pdfS3Key,
             String thumbnailS3Key,
             int sequenceOrder,
             String demoQuestion,
@@ -297,6 +298,11 @@ public class AdminController {
         m.setTitle(req.title().trim());
         m.setContentType(req.contentType().trim().toUpperCase());
         m.setS3Key(req.s3Key().trim());
+        if (req.pdfS3Key() != null && !req.pdfS3Key().trim().isEmpty()) {
+            m.setPdfS3Key(req.pdfS3Key().trim());
+        } else if ("PDF".equalsIgnoreCase(req.contentType().trim())) {
+            m.setPdfS3Key(req.s3Key().trim());
+        }
         if (req.thumbnailS3Key() != null && !req.thumbnailS3Key().trim().isEmpty()) {
             m.setThumbnailS3Key(req.thumbnailS3Key().trim());
         }
@@ -319,21 +325,53 @@ public class AdminController {
             @RequestParam(defaultValue = "1") int dayNumber,
             @RequestParam(required = false) String dayTitle,
             @RequestParam String title,
-            @RequestParam String contentType,
+            @RequestParam(defaultValue = "VIDEO") String contentType,
             @RequestParam(required = false) String demoQuestion,
             @RequestParam(required = false) String demoOptionA,
             @RequestParam(required = false) String demoOptionB,
             @RequestParam(required = false) String demoOptionC,
             @RequestParam(required = false) String demoOptionD,
             @RequestParam(required = false) Integer demoCorrectIndex,
-            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "pdfFile", required = false) MultipartFile pdfFile,
             @RequestParam(value = "thumbnail", required = false) MultipartFile thumbnail) {
         Bank bank = bankRepo.findById(bankId)
                 .orElseThrow(() -> new IllegalArgumentException("Bank not found"));
+        boolean hasMainFile = file != null && !file.isEmpty();
+        boolean hasPdfFile = pdfFile != null && !pdfFile.isEmpty();
+        if (!hasMainFile && !hasPdfFile) {
+            throw new IllegalArgumentException("Upload at least a Video file or a PDF Study Guide.");
+        }
         try {
             String folder = "fic-training/banks/" + bank.getCode().toLowerCase() + "/"
                     + category.trim().toLowerCase();
-            String mediaUrl = storeMediaAsset(file, folder, contentType);
+
+            String primaryUrl = null;
+            String attachedPdfUrl = null;
+            String effectiveType = contentType.trim().toUpperCase();
+
+            if (hasMainFile) {
+                boolean mainIsPdf = (file.getOriginalFilename() != null
+                        && file.getOriginalFilename().toLowerCase().endsWith(".pdf"))
+                        || "PDF".equals(effectiveType);
+                if (mainIsPdf && !hasPdfFile) {
+                    attachedPdfUrl = storeMediaAsset(file, folder + "/pdfs", "PDF");
+                    primaryUrl = attachedPdfUrl;
+                    effectiveType = "PDF";
+                } else {
+                    primaryUrl = storeMediaAsset(file, folder, "VIDEO");
+                    effectiveType = "VIDEO";
+                }
+            }
+
+            if (hasPdfFile) {
+                attachedPdfUrl = storeMediaAsset(pdfFile, folder + "/pdfs", "PDF");
+                if (primaryUrl == null) {
+                    primaryUrl = attachedPdfUrl;
+                    effectiveType = "PDF";
+                }
+            }
+
             String thumbUrl = null;
             if (thumbnail != null && !thumbnail.isEmpty()) {
                 thumbUrl = storeMediaAsset(thumbnail, folder + "/thumbnails", "IMAGE");
@@ -347,8 +385,9 @@ public class AdminController {
                 m.setDayTitle(dayTitle.trim());
             }
             m.setTitle(title.trim());
-            m.setContentType(contentType.trim().toUpperCase());
-            m.setS3Key(mediaUrl);
+            m.setContentType(effectiveType);
+            m.setS3Key(primaryUrl);
+            m.setPdfS3Key(attachedPdfUrl);
             m.setThumbnailS3Key(thumbUrl);
             m.setSequenceOrder(moduleRepo.findByBankIdOrderByDayNumberAscSequenceOrderAsc(bankId).size() + 1);
             applyDemoQuestion(
@@ -362,6 +401,26 @@ public class AdminController {
             return moduleRepo.save(m);
         } catch (Exception e) {
             throw new IllegalStateException("File upload failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PostMapping(value = "/modules/{id}/pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public TrainingModule uploadModulePdf(
+            @PathVariable UUID id,
+            @RequestParam("pdfFile") MultipartFile pdfFile) {
+        TrainingModule m = moduleRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Module not found"));
+        try {
+            String folder = "fic-training/banks/" + m.getBank().getCode().toLowerCase() + "/pdfs";
+            String pdfUrl = storeMediaAsset(pdfFile, folder, "PDF");
+            m.setPdfS3Key(pdfUrl);
+            if (m.getS3Key() == null || m.getS3Key().isBlank()) {
+                m.setS3Key(pdfUrl);
+                m.setContentType("PDF");
+            }
+            return moduleRepo.save(m);
+        } catch (Exception e) {
+            throw new IllegalStateException("PDF upload failed: " + e.getMessage(), e);
         }
     }
 
