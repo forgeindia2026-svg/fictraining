@@ -484,12 +484,107 @@ class _LessonPlayerScreen extends StatefulWidget {
   State<_LessonPlayerScreen> createState() => _LessonPlayerScreenState();
 }
 
-class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
+class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
+    with WidgetsBindingObserver {
   final FlutterTts _tts = FlutterTts();
   VideoPlayerController? _videoController;
   bool _videoInitialized = false;
   bool _videoMuted = false;
   String? _videoError;
+
+  /// Anti-skip: furthest point the candidate has genuinely watched.
+  Duration _maxWatched = Duration.zero;
+  bool _videoWatchedFully = false;
+  bool _enforcingSeek = false;
+
+  /// Lessons already completed earlier can be re-watched freely.
+  bool get _skipLocked {
+    final modules = widget.controller.bankPrepModules;
+    if (_currentIndex < 0 || _currentIndex >= modules.length) return true;
+    return !modules[_currentIndex].isCompleted;
+  }
+
+  void _onVideoTick() {
+    final ctrl = _videoController;
+    if (ctrl == null || !mounted) return;
+    final v = ctrl.value;
+    if (!v.isInitialized) return;
+
+    // Never allow fast-forward playback speeds.
+    if (v.playbackSpeed != 1.0) {
+      ctrl.setPlaybackSpeed(1.0);
+    }
+
+    if (_skipLocked && !_videoWatchedFully && !_enforcingSeek) {
+      final pos = v.position;
+      // Forward jump detected (scrub / seek / skip) -> snap back.
+      if (pos > _maxWatched + const Duration(milliseconds: 2500)) {
+        _enforcingSeek = true;
+        ctrl.seekTo(_maxWatched).whenComplete(() => _enforcingSeek = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Skipping is disabled. Please watch the full lesson video.',
+                ),
+                duration: Duration(seconds: 2),
+              ),
+            );
+        }
+        return;
+      }
+      if (pos > _maxWatched) _maxWatched = pos;
+    }
+
+    final dur = v.duration;
+    if (!_videoWatchedFully &&
+        dur > Duration.zero &&
+        (v.position >= dur - const Duration(milliseconds: 800) ||
+            (v.isCompleted))) {
+      _videoWatchedFully = true;
+    }
+    setState(() {});
+  }
+
+  void _resetVideoToStart() {
+    final ctrl = _videoController;
+    _maxWatched = Duration.zero;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
+    ctrl.pause();
+    _enforcingSeek = true;
+    ctrl.seekTo(Duration.zero).whenComplete(() => _enforcingSeek = false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Candidate left the app mid-video -> restart lesson video from beginning.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (_skipLocked && !_videoWatchedFully) {
+        _resetVideoToStart();
+        _restartedFromBackground = true;
+      } else {
+        _videoController?.pause();
+      }
+    } else if (state == AppLifecycleState.resumed &&
+        _restartedFromBackground) {
+      _restartedFromBackground = false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'You left the lesson, so the video restarted from the beginning.',
+            ),
+          ),
+        );
+        setState(() {});
+      }
+    }
+  }
+
+  bool _restartedFromBackground = false;
 
   late int _currentIndex;
   bool _isPlayingAudio = false;
@@ -499,6 +594,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.moduleIndex;
+    WidgetsBinding.instance.addObserver(this);
     _tts.setLanguage('en-IN');
     _tts.setSpeechRate(0.48);
     _tts.setCompletionHandler(() {
@@ -508,8 +604,12 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
   }
 
   Future<void> _initVideoForCurrent() async {
+    _videoController?.removeListener(_onVideoTick);
     await _videoController?.dispose();
     _videoController = null;
+    _maxWatched = Duration.zero;
+    _videoWatchedFully = false;
+    _enforcingSeek = false;
     if (mounted) {
       setState(() {
         _videoInitialized = false;
@@ -523,9 +623,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
     try {
       final ctrl = VideoPlayerController.networkUrl(Uri.parse(url));
       await ctrl.initialize();
-      ctrl.addListener(() {
-        if (mounted) setState(() {});
-      });
+      ctrl.addListener(_onVideoTick);
       if (!mounted) {
         await ctrl.dispose();
         return;
@@ -546,7 +644,9 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tts.stop();
+    _videoController?.removeListener(_onVideoTick);
     _videoController?.dispose();
     super.dispose();
   }
@@ -753,7 +853,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
                             children: [
                               VideoProgressIndicator(
                                 _videoController!,
-                                allowScrubbing: true,
+                                allowScrubbing: !_skipLocked,
                                 colors: const VideoProgressColors(
                                   playedColor: Color(0xFF38BDF8),
                                   bufferedColor: Colors.white24,
@@ -815,6 +915,8 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
                                               _FullscreenVideoPlayerPage(
                                             controller: _videoController!,
                                             title: module.title,
+                                            skipLocked: _skipLocked &&
+                                                !_videoWatchedFully,
                                           ),
                                         ),
                                       );
@@ -1025,9 +1127,16 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
                   final bool isWronglyAnswered = activeDemoQ != null &&
                       _selectedMiniQuizOption != null &&
                       _selectedMiniQuizOption != activeDemoQ.correctIndex;
-                  final bool canProceed = activeDemoQ == null ||
+                  final bool hasLessonVideo =
+                      (module.videoUrl ?? '').trim().isNotEmpty &&
+                          _videoInitialized;
+                  final bool videoGatePassed = module.isCompleted ||
+                      !hasLessonVideo ||
+                      _videoWatchedFully;
+                  final bool quizGatePassed = activeDemoQ == null ||
                       module.isCompleted ||
                       isCorrectlyAnswered;
+                  final bool canProceed = videoGatePassed && quizGatePassed;
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1217,9 +1326,11 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
                         onPressed: () {
                           if (!canProceed) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  'Please answer the Quick Knowledge Check correctly to complete this lesson.',
+                                  !videoGatePassed
+                                      ? 'Please watch the full lesson video to complete this lesson.'
+                                      : 'Please answer the Quick Knowledge Check correctly to complete this lesson.',
                                 ),
                                 backgroundColor: AppColors.danger,
                               ),
@@ -1249,7 +1360,9 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
                                   : Icons.check_circle_rounded,
                         ),
                         label: Text(
-                          !canProceed
+                          !videoGatePassed
+                              ? 'Watch Full Video to Continue'
+                              : !canProceed
                               ? 'Answer Demo Question Correctly to Continue'
                               : _currentIndex < modules.length - 1
                                   ? 'Complete & Next Lesson'
@@ -1656,10 +1769,12 @@ class _FullscreenVideoPlayerPage extends StatefulWidget {
   const _FullscreenVideoPlayerPage({
     required this.controller,
     required this.title,
+    this.skipLocked = true,
   });
 
   final VideoPlayerController controller;
   final String title;
+  final bool skipLocked;
 
   @override
   State<_FullscreenVideoPlayerPage> createState() =>
@@ -1814,13 +1929,15 @@ class _FullscreenVideoPlayerPageState
                         ),
                       ),
                     ),
-                    const SizedBox(width: 24),
-                    IconButton(
-                      iconSize: 36,
-                      color: Colors.white,
-                      onPressed: () => _seekRelative(10),
-                      icon: const Icon(Icons.forward_10_rounded),
-                    ),
+                    if (!widget.skipLocked) ...[
+                      const SizedBox(width: 24),
+                      IconButton(
+                        iconSize: 36,
+                        color: Colors.white,
+                        onPressed: () => _seekRelative(10),
+                        icon: const Icon(Icons.forward_10_rounded),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1848,7 +1965,7 @@ class _FullscreenVideoPlayerPageState
                       children: [
                         VideoProgressIndicator(
                           widget.controller,
-                          allowScrubbing: true,
+                          allowScrubbing: !widget.skipLocked,
                           colors: const VideoProgressColors(
                             playedColor: Color(0xFF38BDF8),
                             bufferedColor: Colors.white30,
