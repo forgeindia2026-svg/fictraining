@@ -310,6 +310,13 @@ class TrainingController extends ChangeNotifier {
       _isLiveMode = true;
       await refreshFromBackend();
       return null;
+    } on ApiException catch (e) {
+      apiClient.clearSession();
+      _isLiveMode = false;
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        return 'Invalid Candidate ID or Password. Please verify the password created in FIC Admin Portal.';
+      }
+      return 'Server error (${e.statusCode ?? 'API'}): ${e.message}';
     } catch (e) {
       apiClient.clearSession();
       _isLiveMode = false;

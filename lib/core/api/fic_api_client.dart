@@ -40,6 +40,14 @@ class FicApiClient {
     _accessToken = null;
   }
 
+  Future<void> pingHealth() async {
+    try {
+      await _client
+          .get(Uri.parse('$baseUrl/public/media/health'))
+          .timeout(const Duration(seconds: 45));
+    } catch (_) {}
+  }
+
   Map<String, String> _headers({bool authenticated = true}) {
     final headers = <String, String>{
       'Content-Type': 'application/json',

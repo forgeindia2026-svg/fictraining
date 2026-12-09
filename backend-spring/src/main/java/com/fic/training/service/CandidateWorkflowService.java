@@ -90,6 +90,14 @@ public class CandidateWorkflowService {
     }
 
     @Transactional
+    public void resetCandidatePassword(String loginId, String newRawPassword) {
+        User user = userRepo.findByLoginId(loginId.trim().toUpperCase())
+                .orElseThrow(() -> new IllegalArgumentException("Candidate user not found: " + loginId));
+        user.setPasswordHash(passwordEncoder.encode(newRawPassword.trim()));
+        userRepo.save(user);
+    }
+
+    @Transactional
     public CandidateProfile completeBankPrep(String loginId) {
         CandidateProfile c = getByLoginId(loginId);
         c.setBankPrepCompleted(true);

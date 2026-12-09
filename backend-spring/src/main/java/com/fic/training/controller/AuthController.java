@@ -7,9 +7,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -31,18 +31,18 @@ public class AuthController {
     public record LoginRequest(@NotBlank String loginId, @NotBlank String password) {}
 
     @PostMapping("/login")
-    public Map<String, Object> login(@Valid @RequestBody LoginRequest request) {
-        User user = userRepo.findByLoginId(request.loginId().trim().toUpperCase())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
-        if (!user.isActive() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+    public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest request) {
+        User user = userRepo.findByLoginId(request.loginId().trim().toUpperCase()).orElse(null);
+        if (user == null || !user.isActive() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Invalid Login ID or Password"));
         }
         String token = jwtService.generateToken(user.getLoginId(), user.getRole());
-        return Map.of(
+        return ResponseEntity.ok(Map.of(
                 "accessToken", token,
                 "loginId", user.getLoginId(),
                 "fullName", user.getFullName(),
                 "role", user.getRole().name()
-        );
+        ));
     }
 }

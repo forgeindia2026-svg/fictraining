@@ -25,6 +25,8 @@ class _LoginScreenState extends State<LoginScreen> {
     _apiUrlController = TextEditingController(
       text: widget.controller.apiClient.baseUrl,
     );
+    // Pre-wake Render free-tier backend silently when login screen opens
+    widget.controller.apiClient.pingHealth();
   }
 
   @override
@@ -37,17 +39,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String _formatLoginError(String raw) {
     final lower = raw.toLowerCase();
+    if (lower.contains('401') ||
+        lower.contains('403') ||
+        lower.contains('invalid') ||
+        lower.contains('bad credentials')) {
+      return 'Invalid Candidate ID or Password. Please check the password generated in FIC Admin Portal.';
+    }
     if (lower.contains('could not connect') ||
         lower.contains('socketexception') ||
         lower.contains('timeout') ||
         lower.contains('failed host lookup') ||
         lower.contains('clientexception')) {
       return 'Unable to reach the training server right now. Please check your internet connection or wait a moment and try again.';
-    }
-    if (lower.contains('401') ||
-        lower.contains('invalid') ||
-        lower.contains('bad credentials')) {
-      return 'Invalid Candidate ID or Password. Please verify with your FIC coordinator.';
     }
     return raw;
   }
@@ -188,7 +191,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         alignment: Alignment.centerRight,
                         child: IconButton(
                           tooltip: 'Server Settings',
-                          onPressed: _isLoading ? null : _showServerConfigDialog,
+                          onPressed: _isLoading
+                              ? null
+                              : _showServerConfigDialog,
                           icon: Icon(
                             Icons.tune_rounded,
                             size: 20,

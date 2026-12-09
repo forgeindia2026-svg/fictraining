@@ -202,6 +202,7 @@ export default function App() {
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newCustomPassword, setNewCustomPassword] = useState('');
   const [isOnboarding, setIsOnboarding] = useState(false);
   const [generatedCreds, setGeneratedCreds] = useState<string | null>(null);
 
@@ -540,7 +541,9 @@ export default function App() {
       seqNum += 1;
       createdLoginId = `FIC-${bank.code}-2026-${String(seqNum).padStart(2, '0')}`;
     }
-    const tempPassword = `${bank.code.toLowerCase()}@${Math.floor(100 + Math.random() * 900)}`;
+    const tempPassword =
+      newCustomPassword.trim() ||
+      `${bank.code.toLowerCase()}@${Math.floor(100 + Math.random() * 900)}`;
 
     if (adminUser?.mode === 'LIVE' && adminUser.token) {
       setIsOnboarding(true);
@@ -613,6 +616,44 @@ export default function App() {
     setNewName('');
     setNewEmail('');
     setNewPhone('');
+    setNewCustomPassword('');
+  }
+
+  async function handleResetCandidatePassword(loginIdToReset: string) {
+    const nextPwd = window.prompt(
+      `Enter a new password for ${loginIdToReset} (min 4 characters):`,
+      '123123'
+    );
+    if (!nextPwd || nextPwd.trim().length < 4) return;
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/admin/candidates/${encodeURIComponent(loginIdToReset)}/password`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminUser.token}`,
+            },
+            body: JSON.stringify({ password: nextPwd.trim() }),
+          }
+        );
+        if (!res.ok) {
+          throw new Error(`Status ${res.status}`);
+        }
+        setGeneratedCreds(
+          `Password updated for ${loginIdToReset} -> New Password: ${nextPwd.trim()}`
+        );
+      } catch (err) {
+        setGeneratedCreds(
+          `Failed to reset password: ${err instanceof Error ? err.message : 'Server error'}`
+        );
+      }
+    } else {
+      setGeneratedCreds(
+        `Demo Password updated for ${loginIdToReset} -> New Password: ${nextPwd.trim()}`
+      );
+    }
   }
 
   async function handleAddBank(e: React.FormEvent) {
@@ -1683,6 +1724,12 @@ export default function App() {
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
                   />
+                  <input
+                    className="input"
+                    placeholder="Password (optional — auto-generated if blank)"
+                    value={newCustomPassword}
+                    onChange={(e) => setNewCustomPassword(e.target.value)}
+                  />
                 </div>
                 <div style={{ marginTop: 14 }}>
                   <button
@@ -1741,6 +1788,7 @@ export default function App() {
                     <th>Stage</th>
                     <th>Overall</th>
                     <th>Certificate</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1775,6 +1823,16 @@ export default function App() {
                         ) : (
                           'Pending'
                         )}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          style={{ padding: '4px 10px', fontSize: 12 }}
+                          onClick={() => void handleResetCandidatePassword(c.loginId)}
+                        >
+                          Reset Password
+                        </button>
                       </td>
                     </tr>
                   ))}

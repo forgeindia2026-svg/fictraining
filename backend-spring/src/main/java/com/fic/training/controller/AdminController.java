@@ -125,6 +125,16 @@ public class AdminController {
                 req.loginId(), req.password(), req.fullName(), req.email(), req.phone(), req.bankId());
     }
 
+    public record ResetPasswordRequest(@NotBlank String password) {}
+
+    @PatchMapping("/candidates/{loginId}/password")
+    public Map<String, String> resetCandidatePassword(
+            @PathVariable String loginId,
+            @Valid @RequestBody ResetPasswordRequest req) {
+        workflowService.resetCandidatePassword(loginId, req.password());
+        return Map.of("status", "ok", "loginId", loginId.trim().toUpperCase());
+    }
+
     public record CreateMockQuestionRequest(
             @NotNull UUID bankId,
             String category,
