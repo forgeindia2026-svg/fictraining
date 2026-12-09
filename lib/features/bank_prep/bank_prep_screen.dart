@@ -1107,48 +1107,6 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
               ),
               const SizedBox(height: 18),
 
-              // Structured Key Concept Cards
-              const Text(
-                'Core Banking Concepts',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
-                ),
-              ),
-              const SizedBox(height: 10),
-              ...List.generate(
-                module.keyPoints.length,
-                (i) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        radius: 16,
-                        backgroundColor:
-                            AppColors.accentBlue.withValues(alpha: 0.14),
-                        child: Text(
-                          '${i + 1}',
-                          style: const TextStyle(
-                            color: AppColors.accentBlue,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      title: Text(
-                        module.keyPoints[i],
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-
               // Interactive Tap-to-Flip Flashcard
               const Text(
                 'Interactive Flashcard (Tap to Flip)',
