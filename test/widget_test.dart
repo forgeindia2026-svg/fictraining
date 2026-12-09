@@ -7,14 +7,14 @@ void main() {
   testWidgets('Candidate logs in and sees HDFC Bank stage roadmap', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const FicBankingTrainingApp());
+    final controller = TrainingController();
+    await tester.pumpWidget(FicBankingTrainingApp(controller: controller));
 
     expect(find.text('FIC Banking Training'), findsOneWidget);
     expect(find.text('Sign In to Training'), findsOneWidget);
+    expect(find.text('Explore Demo Preview'), findsNothing);
 
-    await tester.ensureVisible(find.text('Explore Demo Preview'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Explore Demo Preview'));
+    controller.login('FIC-HDFC-2026-01', 'hdfc@123');
     await tester.pumpAndSettle();
 
     expect(find.text('FIC Training'), findsOneWidget);
@@ -95,7 +95,10 @@ void main() {
       certificateNumber: 'NISM-VA-2026-8812',
       claimedScore: 84.0,
     );
-    controller.simulateAdminNismVerification(approve: true, verifiedScore: 84.0);
+    controller.simulateAdminNismVerification(
+      approve: true,
+      verifiedScore: 84.0,
+    );
 
     // Stage 7: Interview Ready & Certificate auto-generated
     expect(controller.readinessStatus, ReadinessStatus.interviewReady);

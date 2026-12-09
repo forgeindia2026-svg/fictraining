@@ -1786,18 +1786,6 @@ export default function App() {
               </button>
             </form>
 
-            <div className="login-divider">or</div>
-
-            <button
-              type="button"
-              className="btn btn-outline"
-              style={{ width: '100%', justifyContent: 'center', height: 42 }}
-              disabled={isLoggingIn}
-              onClick={() => void handleLogin(false)}
-            >
-              Explore Demo Workspace
-            </button>
-
             <p
               style={{
                 marginTop: 22,

@@ -26,10 +26,7 @@ class FicApiClient {
   static String defaultBaseUrl() {
     const envUrl = String.fromEnvironment('API_BASE_URL');
     if (envUrl.isNotEmpty) return envUrl;
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8081/api/v1';
-    }
-    return 'http://localhost:8081/api/v1';
+    return 'https://fic-backend-spring.onrender.com/api/v1';
   }
 
   void setBaseUrl(String url) {

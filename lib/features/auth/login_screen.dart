@@ -14,7 +14,6 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _loginIdController = TextEditingController();
   final _passwordController = TextEditingController();
-  late final TextEditingController _apiUrlController;
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorText;
@@ -22,10 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _apiUrlController = TextEditingController(
-      text: widget.controller.apiClient.baseUrl,
-    );
-    // Pre-wake Render free-tier backend silently when login screen opens
+    // Pre-wake cloud backend silently when login screen opens
     widget.controller.apiClient.pingHealth();
   }
 
@@ -33,7 +29,6 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _loginIdController.dispose();
     _passwordController.dispose();
-    _apiUrlController.dispose();
     super.dispose();
   }
 
@@ -43,7 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
         lower.contains('403') ||
         lower.contains('invalid') ||
         lower.contains('bad credentials')) {
-      return 'Invalid Candidate ID or Password. Please check the password generated in FIC Admin Portal.';
+      return 'Invalid Candidate ID or Password. Please check the credentials provided by your FIC coordinator.';
     }
     if (lower.contains('could not connect') ||
         lower.contains('socketexception') ||
@@ -64,7 +59,6 @@ class _LoginScreenState extends State<LoginScreen> {
     final error = await widget.controller.loginLive(
       loginId: _loginIdController.text,
       password: _passwordController.text,
-      customBaseUrl: _apiUrlController.text,
     );
     if (!mounted) return;
     setState(() {
@@ -73,185 +67,128 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  void _handleDemoLogin() {
-    FocusScope.of(context).unfocus();
-    final id = _loginIdController.text.trim().isEmpty
-        ? 'FIC-HDFC-2026-01'
-        : _loginIdController.text;
-    final pwd = _passwordController.text.trim().isEmpty
-        ? 'hdfc@123'
-        : _passwordController.text;
-    final error = widget.controller.login(id, pwd);
-    if (error != null) {
-      setState(() => _errorText = error);
-    }
-  }
-
-  Future<void> _showServerConfigDialog() async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Row(
-          children: [
-            Icon(Icons.dns_outlined, color: AppColors.accentBlue, size: 20),
-            SizedBox(width: 8),
-            Text(
-              'Server Settings',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Update the training API endpoint only if instructed by IT support.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _apiUrlController,
-              decoration: const InputDecoration(
-                labelText: 'API Base URL',
-                hintText: 'https://fic-backend-spring.onrender.com/api/v1',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF3F6FC),
-      body: Stack(
-        children: [
-          // Top enterprise navy-indigo hero backdrop
-          Container(
-            height: 310,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0xFF0B193D),
-                  Color(0xFF172B66),
-                  Color(0xFF1D4ED8),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            // Top enterprise navy-indigo hero banner (brand text always 100% inside)
+            Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0xFF0B193D),
+                    Color(0xFF172B66),
+                    Color(0xFF1D4ED8),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(36),
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: -50,
+                    right: -40,
+                    child: Container(
+                      width: 190,
+                      height: 190,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.05),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 90,
+                    left: -60,
+                    child: Container(
+                      width: 160,
+                      height: 160,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFFFACC15).withValues(alpha: 0.07),
+                      ),
+                    ),
+                  ),
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 32, 22, 58),
+                      child: Center(
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 86,
+                              height: 86,
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(24),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.22),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(21),
+                                child: Image.asset(
+                                  'assets/images/fic_logo.png',
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'FIC Banking Training',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 25,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Forge India Connect • Recruitment Readiness',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
-            ),
-          ),
-          // Subtle decorative geometric accents
-          Positioned(
-            top: -50,
-            right: -40,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.05),
               ),
             ),
-          ),
-          Positioned(
-            top: 90,
-            left: -60,
-            child: Container(
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFFFACC15).withValues(alpha: 0.07),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+
+            // Clean overlapping white Sign-In card
+            Transform.translate(
+              offset: const Offset(0, -32),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 430),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Discreet server settings icon
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: IconButton(
-                          tooltip: 'Server Settings',
-                          onPressed: _isLoading
-                              ? null
-                              : _showServerConfigDialog,
-                          icon: Icon(
-                            Icons.tune_rounded,
-                            size: 20,
-                            color: Colors.white.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ),
-                      // Official Forge India Connect logo badge
-                      Center(
-                        child: Container(
-                          width: 86,
-                          height: 86,
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.22),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(21),
-                            child: Image.asset(
-                              'assets/images/fic_logo.png',
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'FIC Banking Training',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Forge India Connect • Recruitment Readiness',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.82),
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      // Clean floating login card
                       Container(
-                        padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+                        padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(24),
@@ -408,7 +345,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ),
                               ],
-                              const SizedBox(height: 22),
+                              const SizedBox(height: 24),
                               SizedBox(
                                 height: 52,
                                 child: ElevatedButton(
@@ -476,50 +413,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                 ),
                               ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  const Expanded(
-                                    child: Divider(color: AppColors.border),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    child: Text(
-                                      'or',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textSecondary
-                                            .withValues(alpha: 0.8),
-                                      ),
-                                    ),
-                                  ),
-                                  const Expanded(
-                                    child: Divider(color: AppColors.border),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              TextButton(
-                                onPressed: _isLoading ? null : _handleDemoLogin,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: AppColors.navy,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Explore Demo Preview',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -556,8 +449,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

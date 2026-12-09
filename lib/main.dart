@@ -9,18 +9,30 @@ void main() {
 }
 
 class FicBankingTrainingApp extends StatefulWidget {
-  const FicBankingTrainingApp({super.key});
+  const FicBankingTrainingApp({super.key, this.controller});
+
+  final TrainingController? controller;
 
   @override
   State<FicBankingTrainingApp> createState() => _FicBankingTrainingAppState();
 }
 
 class _FicBankingTrainingAppState extends State<FicBankingTrainingApp> {
-  final TrainingController _controller = TrainingController();
+  late final TrainingController _controller;
+  late final bool _ownsController;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.controller == null;
+    _controller = widget.controller ?? TrainingController();
+  }
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (_ownsController) {
+      _controller.dispose();
+    }
     super.dispose();
   }
 
