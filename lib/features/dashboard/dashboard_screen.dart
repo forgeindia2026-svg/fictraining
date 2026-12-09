@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/training_models.dart';
 import '../../state/training_controller.dart';
@@ -132,27 +133,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.navy,
-        surfaceTintColor: Colors.white,
-        elevation: 0,
+        backgroundColor: const Color(0xFF0B193D),
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        elevation: 2,
+        shadowColor: const Color(0xFF0B193D).withValues(alpha: 0.25),
         titleSpacing: 14,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: AppColors.border),
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Color(0xFF0B193D), Color(0xFF15357A), Color(0xFF1D4ED8)],
+            ),
+          ),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1.5),
+          child: Container(
+            height: 1.5,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  const Color(0xFFFACC15).withValues(alpha: 0.7),
+                  Colors.white.withValues(alpha: 0.18),
+                ],
+              ),
+            ),
+          ),
         ),
         title: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(9),
-              child: Image.asset(
-                'assets/images/fic_logo.png',
-                width: 32,
-                height: 32,
-                fit: BoxFit.cover,
+            Container(
+              padding: const EdgeInsets.all(1.5),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8.5),
+                child: Image.asset(
+                  'assets/images/fic_logo.png',
+                  width: 32,
+                  height: 32,
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
-            const SizedBox(width: 9),
+            const SizedBox(width: 10),
             Flexible(
               child: Text(
                 _tabTitles[_selectedIndex],
@@ -160,24 +189,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 17,
-                  color: AppColors.navy,
-                  letterSpacing: -0.3,
+                  color: Colors.white,
+                  letterSpacing: -0.2,
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 7),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
               decoration: BoxDecoration(
-                color: AppColors.accentBlue.withValues(alpha: 0.1),
+                color: Colors.white.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.28),
+                ),
               ),
               child: Text(
                 bankCode,
                 style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.accentBlue,
+                  color: Colors.white,
+                  letterSpacing: 0.4,
                 ),
               ),
             ),
@@ -190,7 +223,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onPressed: _showNotificationsSheet,
             icon: const Icon(
               Icons.notifications_none_rounded,
-              color: AppColors.navy,
+              color: Colors.white,
             ),
           ),
           if (controller.isLiveMode)
@@ -206,10 +239,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppColors.accentBlue,
+                        color: Colors.white,
                       ),
                     )
-                  : const Icon(Icons.sync_rounded, color: AppColors.navy),
+                  : const Icon(Icons.sync_rounded, color: Colors.white),
             ),
           const SizedBox(width: 4),
         ],
