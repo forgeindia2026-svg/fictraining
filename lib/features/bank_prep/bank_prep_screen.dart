@@ -1074,29 +1074,64 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
+                      Row(
                         children: [
-                          FilledButton.tonalIcon(
-                            onPressed: () => _openPdfStudySheet(module),
-                            icon: const Icon(
-                              Icons.picture_as_pdf_rounded,
-                              color: AppColors.danger,
-                              size: 18,
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () => _openPdfStudySheet(module),
+                              icon: const Icon(
+                                Icons.picture_as_pdf_rounded,
+                                color: AppColors.danger,
+                                size: 17,
+                              ),
+                              label: const Text(
+                                'PDF Notes',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
-                            label: const Text('Open PDF Notes'),
                           ),
-                          FilledButton.tonalIcon(
-                            onPressed: () => _toggleAudioBrief(module),
-                            icon: Icon(
-                              _isPlayingAudio
-                                  ? Icons.stop_rounded
-                                  : Icons.headphones_rounded,
-                              size: 18,
-                            ),
-                            label: Text(
-                              _isPlayingAudio ? 'Stop Audio' : 'Audio Brief',
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () => _toggleAudioBrief(module),
+                              icon: Icon(
+                                _isPlayingAudio
+                                    ? Icons.stop_rounded
+                                    : Icons.headphones_rounded,
+                                size: 17,
+                              ),
+                              label: Text(
+                                _isPlayingAudio ? 'Stop Audio' : 'Audio Brief',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
                           ),
                         ],
