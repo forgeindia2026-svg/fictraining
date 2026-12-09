@@ -540,7 +540,6 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
 
   late int _currentIndex;
   bool _isPlayingAudio = false;
-  bool _flashcardFlipped = false;
   int? _selectedMiniQuizOption;
 
   @override
@@ -1005,84 +1004,6 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
               ),
               const SizedBox(height: 18),
 
-              // Interactive Tap-to-Flip Flashcard
-              const Text(
-                'Interactive Flashcard (Tap to Flip)',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
-                ),
-              ),
-              const SizedBox(height: 10),
-              GestureDetector(
-                onTap: () =>
-                    setState(() => _flashcardFlipped = !_flashcardFlipped),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: _flashcardFlipped
-                          ? [const Color(0xFF059669), const Color(0xFF0D9488)]
-                          : [const Color(0xFF2563EB), const Color(0xFF7C3AED)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (_flashcardFlipped
-                                ? AppColors.success
-                                : AppColors.violet)
-                            .withValues(alpha: 0.25),
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            _flashcardFlipped
-                                ? Icons.lightbulb_rounded
-                                : Icons.style_rounded,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _flashcardFlipped
-                                ? 'ANSWER • TAP TO FLIP BACK'
-                                : 'CONCEPT CARD • TAP TO REVEAL',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.85),
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _flashcardFlipped ? extras.answer : extras.term,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-
               // Interview Pro-Tip Callout
               Container(
                 padding: const EdgeInsets.all(14),
@@ -1355,7 +1276,6 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen> {
                             _tts.stop();
                             setState(() {
                               _isPlayingAudio = false;
-                              _flashcardFlipped = false;
                               _selectedMiniQuizOption = null;
                               _currentIndex++;
                             });
