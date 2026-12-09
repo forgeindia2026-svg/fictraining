@@ -323,6 +323,18 @@ export default function App() {
   const [editCorrectIdx, setEditCorrectIdx] = useState('0');
   const [savingDemoQ, setSavingDemoQ] = useState(false);
 
+  // Edit Existing Lesson Details & Media State
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
+  const [editModCategory, setEditModCategory] = useState<
+    'BANK_PREP' | 'SELF_INTRO_GUIDE' | 'GROOMING_GUIDE' | 'NISM_MATERIAL'
+  >('BANK_PREP');
+  const [editModDay, setEditModDay] = useState('1');
+  const [editModDayTitle, setEditModDayTitle] = useState('');
+  const [editModTitle, setEditModTitle] = useState('');
+  const [editVideoFile, setEditVideoFile] = useState<File | null>(null);
+  const [editPdfFile, setEditPdfFile] = useState<File | null>(null);
+  const [savingEditModule, setSavingEditModule] = useState(false);
+
   // Review Score Inputs
   const [groomingScores, setGroomingScores] = useState<Record<string, string>>({
     'grm-1': '88',
@@ -1213,7 +1225,110 @@ export default function App() {
     }
   }
 
+  function startEditModule(item: TrainingContentItem) {
+    setEditingDemoId(null);
+    setEditingModuleId(item.id);
+    setEditModCategory(item.category);
+    setEditModDay(String(item.dayNumber));
+    setEditModDayTitle(item.dayTitle ?? '');
+    setEditModTitle(item.title);
+    setEditVideoFile(null);
+    setEditPdfFile(null);
+  }
+
+  async function handleSaveEditModule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingModuleId || !editModTitle.trim()) return;
+    setSavingEditModule(true);
+    try {
+      const payload = {
+        category: editModCategory,
+        dayNumber: Math.max(1, Number(editModDay) || 1),
+        dayTitle: editModCategory === 'BANK_PREP' ? editModDayTitle.trim() : '',
+        title: editModTitle.trim(),
+      };
+
+      if (adminUser?.mode === 'LIVE' && adminUser.token) {
+        const res = await fetch(
+          `${API_BASE_URL}/admin/modules/${editingModuleId}`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminUser.token}`,
+            },
+            body: JSON.stringify(payload),
+          }
+        );
+        if (!res.ok) throw new Error(`Update failed (${res.status})`);
+
+        if (editVideoFile) {
+          const vfd = new FormData();
+          vfd.append('file', editVideoFile);
+          const autoThumb = await extractAutoVideoThumbnail(editVideoFile);
+          if (autoThumb) vfd.append('thumbnail', autoThumb);
+          const vRes = await fetch(
+            `${API_BASE_URL}/admin/modules/${editingModuleId}/video`,
+            {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${adminUser.token}` },
+              body: vfd,
+            }
+          );
+          if (!vRes.ok) throw new Error(`Video upload failed (${vRes.status})`);
+        }
+
+        if (editPdfFile) {
+          const pfd = new FormData();
+          pfd.append('pdfFile', editPdfFile);
+          const pRes = await fetch(
+            `${API_BASE_URL}/admin/modules/${editingModuleId}/pdf`,
+            {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${adminUser.token}` },
+              body: pfd,
+            }
+          );
+          if (!pRes.ok) throw new Error(`PDF upload failed (${pRes.status})`);
+        }
+
+        await loadLiveBanksAndModules(adminUser.token);
+        setUploadStatus(`Lesson "${payload.title}" updated successfully!`);
+      } else {
+        setContentItems((prev) =>
+          prev.map((m) =>
+            m.id === editingModuleId
+              ? {
+                  ...m,
+                  category: payload.category,
+                  dayNumber: payload.dayNumber,
+                  dayTitle: payload.dayTitle || undefined,
+                  title: payload.title,
+                  contentType: editVideoFile ? 'VIDEO' : m.contentType,
+                  mediaUrl: editVideoFile
+                    ? URL.createObjectURL(editVideoFile)
+                    : m.mediaUrl,
+                  pdfUrl: editPdfFile
+                    ? URL.createObjectURL(editPdfFile)
+                    : m.pdfUrl,
+                }
+              : m
+          )
+        );
+        setUploadStatus(`Lesson "${payload.title}" updated (Demo Mode).`);
+      }
+      setEditingModuleId(null);
+    } catch (err) {
+      setUploadStatus(
+        `Failed to update lesson: ${err instanceof Error ? err.message : 'Server error'}`
+      );
+    } finally {
+      setSavingEditModule(false);
+    }
+  }
+
   function startEditDemoQuestion(item: TrainingContentItem) {
+    setEditingModuleId(null);
     setEditingDemoId(item.id);
     setEditDemoQ(item.demoQuestion ?? '');
     setEditOptA(item.demoOptionA ?? '');
@@ -2593,6 +2708,196 @@ export default function App() {
               </form>
             </div>
 
+            {editingModuleId && (
+              <div
+                className="card"
+                style={{
+                  marginBottom: 20,
+                  border: '2px solid #059669',
+                  background: '#f0fdf4',
+                }}
+              >
+                <h3 style={{ fontSize: 15.5, marginBottom: 4, color: '#064e3b' }}>
+                  Edit Lesson Details &amp; Media Files
+                </h3>
+                <p style={{ fontSize: 12, color: '#475569', marginBottom: 12 }}>
+                  Update Lesson Title, Day Number, Day Name, or attach/replace Video &amp; PDF files without losing your quiz question.
+                </p>
+                <form onSubmit={handleSaveEditModule}>
+                  <div className="form-grid">
+                    <div>
+                      <label
+                        style={{
+                          display: 'block',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          marginBottom: 4,
+                        }}
+                      >
+                        Target Section
+                      </label>
+                      <select
+                        className="select"
+                        value={editModCategory}
+                        onChange={(e) =>
+                          setEditModCategory(
+                            e.target.value as
+                              | 'BANK_PREP'
+                              | 'SELF_INTRO_GUIDE'
+                              | 'GROOMING_GUIDE'
+                              | 'NISM_MATERIAL'
+                          )
+                        }
+                      >
+                        <option value="BANK_PREP">
+                          Bank Preparation Course (Day-wise)
+                        </option>
+                        <option value="SELF_INTRO_GUIDE">
+                          Self Introduction Guide
+                        </option>
+                        <option value="GROOMING_GUIDE">
+                          Grooming &amp; Dress Code Guide
+                        </option>
+                        <option value="NISM_MATERIAL">NISM Study Material</option>
+                      </select>
+                    </div>
+                    {editModCategory === 'BANK_PREP' && (
+                      <>
+                        <div>
+                          <label
+                            style={{
+                              display: 'block',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              marginBottom: 4,
+                            }}
+                          >
+                            Training Day No. *
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            className="input"
+                            value={editModDay}
+                            onChange={(e) => setEditModDay(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label
+                            style={{
+                              display: 'block',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              marginBottom: 4,
+                            }}
+                          >
+                            Day Name / Topic
+                          </label>
+                          <input
+                            className="input"
+                            placeholder="e.g. HDFC Introduction"
+                            value={editModDayTitle}
+                            onChange={(e) => setEditModDayTitle(e.target.value)}
+                          />
+                        </div>
+                      </>
+                    )}
+                    <div>
+                      <label
+                        style={{
+                          display: 'block',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          marginBottom: 4,
+                        }}
+                      >
+                        Lesson Title *
+                      </label>
+                      <input
+                        className="input"
+                        value={editModTitle}
+                        onChange={(e) => setEditModTitle(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      marginTop: 12,
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                      gap: 12,
+                    }}
+                  >
+                    <label
+                      className="btn btn-outline"
+                      style={{
+                        cursor: 'pointer',
+                        background: '#ffffff',
+                        justifyContent: 'flex-start',
+                        padding: '10px 12px',
+                      }}
+                    >
+                      <Video size={16} color="#1d4ed8" />{' '}
+                      {editVideoFile
+                        ? `Video: ${editVideoFile.name}`
+                        : 'Attach / Replace Video (.mp4)'}
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm"
+                        style={{ display: 'none' }}
+                        onChange={(e) =>
+                          setEditVideoFile(e.target.files?.[0] ?? null)
+                        }
+                      />
+                    </label>
+                    <label
+                      className="btn btn-outline"
+                      style={{
+                        cursor: 'pointer',
+                        background: '#ffffff',
+                        justifyContent: 'flex-start',
+                        padding: '10px 12px',
+                      }}
+                    >
+                      <BookOpen size={16} color="#059669" />{' '}
+                      {editPdfFile
+                        ? `PDF: ${editPdfFile.name}`
+                        : 'Attach / Replace PDF (.pdf)'}
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        style={{ display: 'none' }}
+                        onChange={(e) =>
+                          setEditPdfFile(e.target.files?.[0] ?? null)
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  <div className="row" style={{ marginTop: 14, gap: 10 }}>
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={savingEditModule}
+                    >
+                      {savingEditModule ? 'Saving Changes...' : 'Save Lesson Changes'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ background: '#ffffff' }}
+                      onClick={() => setEditingModuleId(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
             {editingDemoId && (
               <div
                 className="card"
@@ -2770,6 +3075,14 @@ export default function App() {
                       </td>
                       <td>
                         <div className="row">
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{ padding: '6px 10px', fontWeight: 700, color: '#1d4ed8', borderColor: '#bfdbfe' }}
+                            onClick={() => startEditModule(item)}
+                          >
+                            Edit Lesson
+                          </button>
                           {item.category === 'BANK_PREP' && (
                             <button
                               type="button"

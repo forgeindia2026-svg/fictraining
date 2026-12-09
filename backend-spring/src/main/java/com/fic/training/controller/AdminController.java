@@ -102,6 +102,13 @@ public class AdminController {
             String demoOptionD,
             Integer demoCorrectIndex) {}
 
+    public record UpdateModuleDetailsRequest(
+            UUID bankId,
+            String category,
+            Integer dayNumber,
+            String dayTitle,
+            String title) {}
+
     @GetMapping("/banks")
     public List<Bank> listBanks() {
         return bankRepo.findAll();
@@ -401,6 +408,62 @@ public class AdminController {
             return moduleRepo.save(m);
         } catch (Exception e) {
             throw new IllegalStateException("File upload failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PatchMapping("/modules/{id}")
+    public TrainingModule updateModuleDetails(
+            @PathVariable UUID id,
+            @RequestBody UpdateModuleDetailsRequest req) {
+        TrainingModule m = moduleRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Module not found"));
+        if (req.bankId() != null) {
+            Bank bank = bankRepo.findById(req.bankId())
+                    .orElseThrow(() -> new IllegalArgumentException("Bank not found"));
+            m.setBank(bank);
+        }
+        if (req.category() != null && !req.category().trim().isEmpty()) {
+            m.setCategory(req.category().trim().toUpperCase());
+        }
+        if (req.dayNumber() != null && req.dayNumber() >= 1) {
+            m.setDayNumber(req.dayNumber());
+        }
+        if (req.dayTitle() != null) {
+            String trimmed = req.dayTitle().trim();
+            m.setDayTitle(trimmed.isEmpty() ? null : trimmed);
+        }
+        if (req.title() != null && !req.title().trim().isEmpty()) {
+            m.setTitle(req.title().trim());
+        }
+        return moduleRepo.save(m);
+    }
+
+    @PostMapping(value = "/modules/{id}/video", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public TrainingModule uploadModuleVideo(
+            @PathVariable UUID id,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "thumbnail", required = false) MultipartFile thumbnail) {
+        TrainingModule m = moduleRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Module not found"));
+        try {
+            String folder = "fic-training/banks/" + m.getBank().getCode().toLowerCase() + "/"
+                    + m.getCategory().toLowerCase();
+            // Preserve existing PDF if this row was previously PDF-only
+            if ("PDF".equalsIgnoreCase(m.getContentType())
+                    && (m.getPdfS3Key() == null || m.getPdfS3Key().isBlank())
+                    && m.getS3Key() != null && !m.getS3Key().isBlank()) {
+                m.setPdfS3Key(m.getS3Key());
+            }
+            String videoUrl = storeMediaAsset(file, folder, "VIDEO");
+            m.setS3Key(videoUrl);
+            m.setContentType("VIDEO");
+            if (thumbnail != null && !thumbnail.isEmpty()) {
+                String thumbUrl = storeMediaAsset(thumbnail, folder + "/thumbnails", "IMAGE");
+                m.setThumbnailS3Key(thumbUrl);
+            }
+            return moduleRepo.save(m);
+        } catch (Exception e) {
+            throw new IllegalStateException("Video upload failed: " + e.getMessage(), e);
         }
     }
 
