@@ -1225,6 +1225,22 @@ export default function App() {
     }
   }
 
+  // Auto-scroll to the Edit Lesson / Edit Question panel as soon as it opens.
+  useEffect(() => {
+    const targetId = editingModuleId
+      ? 'edit-lesson-panel'
+      : editingDemoId
+        ? 'edit-demo-panel'
+        : null;
+    if (!targetId) return;
+    const t = window.setTimeout(() => {
+      document
+        .getElementById(targetId)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [editingModuleId, editingDemoId]);
+
   function startEditModule(item: TrainingContentItem) {
     setEditingDemoId(null);
     setEditingModuleId(item.id);
@@ -2698,6 +2714,7 @@ export default function App() {
 
             {editingModuleId && (
               <div
+                id="edit-lesson-panel"
                 className="card"
                 style={{
                   marginBottom: 20,
@@ -2888,6 +2905,7 @@ export default function App() {
 
             {editingDemoId && (
               <div
+                id="edit-demo-panel"
                 className="card"
                 style={{
                   marginBottom: 20,
