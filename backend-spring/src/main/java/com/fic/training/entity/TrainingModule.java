@@ -30,6 +30,9 @@ public class TrainingModule {
     @Column(name = "s3_key")
     private String s3Key;
 
+    @Column(name = "thumbnail_s3_key", length = 500)
+    private String thumbnailS3Key;
+
     @Column(name = "sequence_order", nullable = false)
     private int sequenceOrder = 1;
 
@@ -65,6 +68,8 @@ public class TrainingModule {
     public void setContentType(String contentType) { this.contentType = contentType; }
     public String getS3Key() { return s3Key; }
     public void setS3Key(String s3Key) { this.s3Key = s3Key; }
+    public String getThumbnailS3Key() { return thumbnailS3Key; }
+    public void setThumbnailS3Key(String thumbnailS3Key) { this.thumbnailS3Key = thumbnailS3Key; }
     public int getSequenceOrder() { return sequenceOrder; }
     public void setSequenceOrder(int sequenceOrder) { this.sequenceOrder = sequenceOrder; }
     public String getDemoQuestion() { return demoQuestion; }

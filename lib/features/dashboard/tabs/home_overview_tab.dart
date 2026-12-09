@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lesson_thumbnail_banner.dart';
 import '../../../models/training_models.dart';
 import '../../../state/training_controller.dart';
 import '../../assessment/assessment_screen.dart';
@@ -647,89 +648,16 @@ class _LessonCarouselCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Udemy-style Visual Cover Banner
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    height: 98,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: gradientColors,
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    ),
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          right: -18,
-                          top: -18,
-                          child: Container(
-                            width: 82,
-                            height: 82,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withValues(alpha: 0.12),
-                            ),
-                          ),
-                        ),
-                        Center(
-                          child: Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(
-                              item.icon,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: 8,
-                          left: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.28),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              item.badge,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (m.isCompleted)
-                          const Positioned(
-                            bottom: 8,
-                            right: 8,
-                            child: CircleAvatar(
-                              radius: 13,
-                              backgroundColor: AppColors.success,
-                              child: Icon(
-                                Icons.check_rounded,
-                                size: 15,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                // YouTube-style Custom or Auto Video Thumbnail Banner
+                LessonThumbnailBanner(
+                  height: 102,
+                  borderRadius: 12,
+                  palette: gradientColors,
+                  fallbackIcon: item.icon,
+                  topLeftBadge: item.badge,
+                  isCompleted: m.isCompleted,
+                  thumbnailUrl: m.thumbnailUrl,
+                  videoUrl: m.videoUrl,
                 ),
                 const SizedBox(height: 10),
                 Text(

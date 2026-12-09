@@ -66,6 +66,78 @@ function toSnapshotSrc(raw: string): string {
   return `data:image/jpeg;base64,${raw}`;
 }
 
+function extractAutoVideoThumbnail(videoFile: File): Promise<File | null> {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(videoFile);
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+    let settled = false;
+
+    const finish = (file: File | null) => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(objectUrl);
+      video.removeAttribute('src');
+      video.load();
+      resolve(file);
+    };
+
+    const timeout = window.setTimeout(() => finish(null), 6000);
+
+    video.onloadedmetadata = () => {
+      const targetTime =
+        Number.isFinite(video.duration) && video.duration > 0.5
+          ? Math.min(1.5, video.duration * 0.25)
+          : 0.2;
+      video.currentTime = targetTime;
+    };
+
+    video.onseeked = () => {
+      try {
+        const w = 640;
+        const h =
+          video.videoWidth > 0 && video.videoHeight > 0
+            ? Math.round((w * video.videoHeight) / video.videoWidth)
+            : 360;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          window.clearTimeout(timeout);
+          finish(null);
+          return;
+        }
+        ctx.drawImage(video, 0, 0, w, h);
+        canvas.toBlob(
+          (blob) => {
+            window.clearTimeout(timeout);
+            if (!blob) {
+              finish(null);
+              return;
+            }
+            finish(new File([blob], 'auto_video_thumb.jpg', { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          0.86
+        );
+      } catch {
+        window.clearTimeout(timeout);
+        finish(null);
+      }
+    };
+
+    video.onerror = () => {
+      window.clearTimeout(timeout);
+      finish(null);
+    };
+
+    video.src = objectUrl;
+  });
+}
+
 interface MockQuestionItem {
   id: string;
   bankId: string;
@@ -98,6 +170,7 @@ interface TrainingContentItem {
   contentType: 'VIDEO' | 'PDF';
   title: string;
   mediaUrl: string;
+  thumbnailUrl?: string;
   demoQuestion?: string;
   demoOptionA?: string;
   demoOptionB?: string;
@@ -222,6 +295,9 @@ export default function App() {
   const [modType, setModType] = useState<'VIDEO' | 'PDF'>('VIDEO');
   const [modTitle, setModTitle] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [customThumbFile, setCustomThumbFile] = useState<File | null>(null);
+  const [autoThumbFile, setAutoThumbFile] = useState<File | null>(null);
+  const [thumbPreviewUrl, setThumbPreviewUrl] = useState<string | null>(null);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
 
@@ -735,6 +811,7 @@ export default function App() {
           contentType: 'VIDEO' | 'PDF';
           title: string;
           s3Key: string;
+          thumbnailS3Key?: string;
           demoQuestion?: string;
           demoOptionA?: string;
           demoOptionB?: string;
@@ -754,6 +831,11 @@ export default function App() {
             mediaUrl: m.s3Key.startsWith('/')
               ? `${apiOrigin}${m.s3Key}`
               : m.s3Key,
+            thumbnailUrl: m.thumbnailS3Key
+              ? m.thumbnailS3Key.startsWith('/')
+                ? `${apiOrigin}${m.thumbnailS3Key}`
+                : m.thumbnailS3Key
+              : undefined,
             demoQuestion: m.demoQuestion,
             demoOptionA: m.demoOptionA,
             demoOptionB: m.demoOptionB,
@@ -920,6 +1002,61 @@ export default function App() {
     }
   }
 
+  async function handleSelectModuleFile(file: File | null) {
+    setSelectedFile(file);
+    if (!file || modType !== 'VIDEO') {
+      if (!customThumbFile) {
+        setAutoThumbFile(null);
+        setThumbPreviewUrl(null);
+      }
+      return;
+    }
+    const autoThumb = await extractAutoVideoThumbnail(file);
+    setAutoThumbFile(autoThumb);
+    if (!customThumbFile && autoThumb) {
+      setThumbPreviewUrl(URL.createObjectURL(autoThumb));
+    }
+  }
+
+  function handleSelectCustomThumbnail(file: File | null) {
+    setCustomThumbFile(file);
+    if (file) {
+      setThumbPreviewUrl(URL.createObjectURL(file));
+    } else if (autoThumbFile) {
+      setThumbPreviewUrl(URL.createObjectURL(autoThumbFile));
+    } else {
+      setThumbPreviewUrl(null);
+    }
+  }
+
+  async function handleUploadExistingThumbnail(moduleId: string, file: File | null) {
+    if (!file) return;
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      try {
+        const fd = new FormData();
+        fd.append('thumbnail', file);
+        const res = await fetch(`${API_BASE_URL}/admin/modules/${moduleId}/thumbnail`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminUser.token}` },
+          body: fd,
+        });
+        if (!res.ok) throw new Error(`Status ${res.status}`);
+        await loadLiveBanksAndModules(adminUser.token);
+        setUploadStatus('Video thumbnail updated and published to Candidate App!');
+      } catch (err) {
+        setUploadStatus(
+          `Thumbnail update failed: ${err instanceof Error ? err.message : 'Server error'}`
+        );
+      }
+    } else {
+      const localUrl = URL.createObjectURL(file);
+      setContentItems((prev) =>
+        prev.map((m) => (m.id === moduleId ? { ...m, thumbnailUrl: localUrl } : m))
+      );
+      setUploadStatus('Video thumbnail updated (Demo Mode).');
+    }
+  }
+
   async function handleAddContent(e: React.FormEvent) {
     e.preventDefault();
     if (!modTitle.trim() || !selectedFile) {
@@ -947,6 +1084,11 @@ export default function App() {
           formData.append('demoCorrectIndex', modCorrectIdx);
         }
         formData.append('file', selectedFile);
+        const thumbToUpload =
+          modType === 'VIDEO' ? customThumbFile ?? autoThumbFile : null;
+        if (thumbToUpload) {
+          formData.append('thumbnail', thumbToUpload);
+        }
 
         const res = await fetch(`${API_BASE_URL}/admin/modules/upload`, {
           method: 'POST',
@@ -959,6 +1101,8 @@ export default function App() {
       } else {
         const bank = banks.find((b) => b.id === modBankId) ?? banks[0];
         const blobUrl = URL.createObjectURL(selectedFile);
+        const activeThumb =
+          modType === 'VIDEO' ? customThumbFile ?? autoThumbFile : null;
         setContentItems((prev) => [
           {
             id: `mod-${Date.now()}`,
@@ -968,6 +1112,7 @@ export default function App() {
             contentType: modType,
             title: modTitle.trim(),
             mediaUrl: blobUrl,
+            thumbnailUrl: activeThumb ? URL.createObjectURL(activeThumb) : undefined,
             demoQuestion: modCategory === 'BANK_PREP' && modDemoQ.trim() ? modDemoQ.trim() : undefined,
             demoOptionA: modOptA.trim() || undefined,
             demoOptionB: modOptB.trim() || undefined,
@@ -981,6 +1126,9 @@ export default function App() {
       }
       setModTitle('');
       setSelectedFile(null);
+      setCustomThumbFile(null);
+      setAutoThumbFile(null);
+      setThumbPreviewUrl(null);
       setModDemoQ('');
       setModOptA('');
       setModOptB('');
@@ -2083,9 +2231,107 @@ export default function App() {
                     type="file"
                     accept={modType === 'VIDEO' ? 'video/mp4,video/webm' : 'application/pdf'}
                     style={{ display: 'none' }}
-                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                    onChange={(e) =>
+                      void handleSelectModuleFile(e.target.files?.[0] ?? null)
+                    }
                   />
                 </label>
+
+                {modType === 'VIDEO' && (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      padding: 14,
+                      borderRadius: 12,
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 16,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 148,
+                        height: 84,
+                        borderRadius: 10,
+                        overflow: 'hidden',
+                        background: 'linear-gradient(135deg, #0f172a, #1d4ed8)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: '#ffffff',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        textAlign: 'center',
+                        flexShrink: 0,
+                        border: '1px solid #e2e8f0',
+                      }}
+                    >
+                      {thumbPreviewUrl ? (
+                        <img
+                          src={thumbPreviewUrl}
+                          alt="Video thumbnail preview"
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                          }}
+                        />
+                      ) : (
+                        <span style={{ padding: '0 8px' }}>
+                          Auto Frame on Video Select
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>
+                        Video Thumbnail (YouTube-Style)
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: '#64748b',
+                          marginTop: 2,
+                          marginBottom: 10,
+                        }}
+                      >
+                        {customThumbFile
+                          ? `Custom thumbnail selected: ${customThumbFile.name}`
+                          : autoThumbFile
+                          ? 'Auto-captured frame from your video (or upload a custom thumbnail below).'
+                          : 'Upload a custom JPG/PNG cover, or let us automatically capture a frame from your video.'}
+                      </div>
+                      <div className="row" style={{ gap: 8 }}>
+                        <label
+                          className="btn btn-outline"
+                          style={{ cursor: 'pointer', padding: '6px 12px', fontSize: 12.5 }}
+                        >
+                          Upload Custom Thumbnail
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            style={{ display: 'none' }}
+                            onChange={(e) =>
+                              handleSelectCustomThumbnail(e.target.files?.[0] ?? null)
+                            }
+                          />
+                        </label>
+                        {customThumbFile && (
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{ padding: '6px 10px', fontSize: 12 }}
+                            onClick={() => handleSelectCustomThumbnail(null)}
+                          >
+                            Use Auto Video Frame
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {modCategory === 'BANK_PREP' && (
                   <div
@@ -2341,7 +2587,25 @@ export default function App() {
                           {item.contentType}
                         </span>
                       </td>
-                      <td style={{ fontWeight: 600 }}>{item.title}</td>
+                      <td style={{ fontWeight: 600 }}>
+                        <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+                          {item.contentType === 'VIDEO' && item.thumbnailUrl && (
+                            <img
+                              src={item.thumbnailUrl}
+                              alt={item.title}
+                              style={{
+                                width: 56,
+                                height: 34,
+                                objectFit: 'cover',
+                                borderRadius: 6,
+                                border: '1px solid #cbd5e1',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                          <span>{item.title}</span>
+                        </div>
+                      </td>
                       <td>
                         {item.category === 'BANK_PREP' ? (
                           <span
@@ -2366,6 +2630,25 @@ export default function App() {
                             >
                               {item.demoQuestion ? 'Edit Q' : '+ Demo Q'}
                             </button>
+                          )}
+                          {item.contentType === 'VIDEO' && (
+                            <label
+                              className="btn btn-outline"
+                              style={{ padding: '6px 10px', cursor: 'pointer' }}
+                            >
+                              {item.thumbnailUrl ? 'Change Thumb' : '+ Thumbnail'}
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                style={{ display: 'none' }}
+                                onChange={(e) =>
+                                  void handleUploadExistingThumbnail(
+                                    item.id,
+                                    e.target.files?.[0] ?? null
+                                  )
+                                }
+                              />
+                            </label>
                           )}
                           <a
                             href={item.mediaUrl}

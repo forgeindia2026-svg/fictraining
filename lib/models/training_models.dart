@@ -61,6 +61,7 @@ class StudyModule {
     required this.summary,
     required this.keyPoints,
     this.videoUrl,
+    this.thumbnailUrl,
     this.pdfTitle,
     this.pdfUrl,
     this.demoQuestion,
@@ -74,6 +75,7 @@ class StudyModule {
   final String summary;
   final List<String> keyPoints;
   final String? videoUrl;
+  final String? thumbnailUrl;
   final String? pdfTitle;
   final String? pdfUrl;
   final QuizQuestion? demoQuestion;
@@ -82,6 +84,7 @@ class StudyModule {
   StudyModule copyWith({
     bool? isCompleted,
     String? videoUrl,
+    String? thumbnailUrl,
     String? pdfUrl,
     QuizQuestion? demoQuestion,
   }) {
@@ -93,6 +96,7 @@ class StudyModule {
       summary: summary,
       keyPoints: keyPoints,
       videoUrl: videoUrl ?? this.videoUrl,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
       pdfTitle: pdfTitle,
       pdfUrl: pdfUrl ?? this.pdfUrl,
       demoQuestion: demoQuestion ?? this.demoQuestion,

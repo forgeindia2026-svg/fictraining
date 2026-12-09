@@ -348,6 +348,10 @@ class TrainingController extends ChangeNotifier {
           final resolvedUrl = mediaKey.isEmpty
               ? null
               : apiClient.resolveMediaUrl(mediaKey);
+          final thumbKey = (m['thumbnailS3Key'] ?? '').toString().trim();
+          final resolvedThumbUrl = thumbKey.isEmpty
+              ? null
+              : apiClient.resolveMediaUrl(thumbKey);
           final title = (m['title'] ?? 'Banking Lesson').toString();
           final rawQ = (m['demoQuestion'] ?? '').toString().trim();
           QuizQuestion? parsedDemoQ;
@@ -383,6 +387,7 @@ class TrainingController extends ChangeNotifier {
             summary:
                 'Admin-published ${type == 'VIDEO' ? 'video lecture' : 'PDF study material'} for ${_candidate?.bank.name ?? 'your assigned bank'}.',
             videoUrl: type == 'VIDEO' ? resolvedUrl : null,
+            thumbnailUrl: resolvedThumbUrl,
             pdfTitle: type == 'PDF' ? '$title.pdf' : '$title.pdf',
             pdfUrl: type == 'PDF' ? resolvedUrl : null,
             demoQuestion: parsedDemoQ,
@@ -404,6 +409,10 @@ class TrainingController extends ChangeNotifier {
               ? null
               : apiClient.resolveMediaUrl(mediaKey);
           final title = (m['title'] ?? 'Self Introduction Guide').toString();
+          final introThumbKey = (m['thumbnailS3Key'] ?? '').toString().trim();
+          final resolvedIntroThumb = introThumbKey.isEmpty
+              ? null
+              : apiClient.resolveMediaUrl(introThumbKey);
           return StudyModule(
             id: (m['id'] ?? title).toString(),
             dayNumber: 1,
@@ -412,6 +421,7 @@ class TrainingController extends ChangeNotifier {
             summary:
                 'Uploaded by your FIC Admin to demonstrate a winning self-introduction.',
             videoUrl: type == 'VIDEO' ? resolvedUrl : null,
+            thumbnailUrl: resolvedIntroThumb,
             pdfTitle: type == 'PDF' ? title : null,
             keyPoints: const [],
           );

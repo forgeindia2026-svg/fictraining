@@ -83,6 +83,7 @@ public class AdminController {
             @NotBlank String title,
             @NotBlank String contentType,
             @NotBlank String s3Key,
+            String thumbnailS3Key,
             int sequenceOrder,
             String demoQuestion,
             String demoOptionA,
@@ -292,6 +293,9 @@ public class AdminController {
         m.setTitle(req.title().trim());
         m.setContentType(req.contentType().trim().toUpperCase());
         m.setS3Key(req.s3Key().trim());
+        if (req.thumbnailS3Key() != null && !req.thumbnailS3Key().trim().isEmpty()) {
+            m.setThumbnailS3Key(req.thumbnailS3Key().trim());
+        }
         m.setSequenceOrder(Math.max(1, req.sequenceOrder()));
         applyDemoQuestion(
                 m,
@@ -317,29 +321,17 @@ public class AdminController {
             @RequestParam(required = false) String demoOptionC,
             @RequestParam(required = false) String demoOptionD,
             @RequestParam(required = false) Integer demoCorrectIndex,
-            @RequestParam("file") MultipartFile file) {
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "thumbnail", required = false) MultipartFile thumbnail) {
         Bank bank = bankRepo.findById(bankId)
                 .orElseThrow(() -> new IllegalArgumentException("Bank not found"));
         try {
-            String mediaUrl = null;
-            if (cloudinaryStorageService.isConfigured()) {
-                try {
-                    String folder = "fic-training/banks/" + bank.getCode().toLowerCase() + "/"
-                            + category.trim().toLowerCase();
-                    mediaUrl = cloudinaryStorageService.uploadFile(file, folder, contentType);
-                } catch (Exception cloudEx) {
-                    // Graceful fallback to persistent local Docker volume if Cloudinary rejects permission
-                    mediaUrl = null;
-                }
-            }
-            if (mediaUrl == null) {
-                Files.createDirectories(PublicMediaController.UPLOAD_ROOT);
-                String original = file.getOriginalFilename() == null ? "material" : file.getOriginalFilename();
-                String safeName = UUID.randomUUID().toString().substring(0, 8) + "_"
-                        + original.replaceAll("[^a-zA-Z0-9._-]", "_");
-                Path dest = PublicMediaController.UPLOAD_ROOT.resolve(safeName).normalize();
-                Files.copy(file.getInputStream(), dest, StandardCopyOption.REPLACE_EXISTING);
-                mediaUrl = "/api/v1/public/media/" + safeName;
+            String folder = "fic-training/banks/" + bank.getCode().toLowerCase() + "/"
+                    + category.trim().toLowerCase();
+            String mediaUrl = storeMediaAsset(file, folder, contentType);
+            String thumbUrl = null;
+            if (thumbnail != null && !thumbnail.isEmpty()) {
+                thumbUrl = storeMediaAsset(thumbnail, folder + "/thumbnails", "IMAGE");
             }
 
             TrainingModule m = new TrainingModule();
@@ -349,6 +341,7 @@ public class AdminController {
             m.setTitle(title.trim());
             m.setContentType(contentType.trim().toUpperCase());
             m.setS3Key(mediaUrl);
+            m.setThumbnailS3Key(thumbUrl);
             m.setSequenceOrder(moduleRepo.findByBankIdOrderByDayNumberAscSequenceOrderAsc(bankId).size() + 1);
             applyDemoQuestion(
                     m,
@@ -362,6 +355,43 @@ public class AdminController {
         } catch (Exception e) {
             throw new IllegalStateException("File upload failed: " + e.getMessage(), e);
         }
+    }
+
+    @PostMapping(value = "/modules/{id}/thumbnail", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public TrainingModule uploadModuleThumbnail(
+            @PathVariable UUID id,
+            @RequestParam("thumbnail") MultipartFile thumbnail) {
+        TrainingModule m = moduleRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Module not found"));
+        try {
+            String folder = "fic-training/banks/" + m.getBank().getCode().toLowerCase() + "/thumbnails";
+            String thumbUrl = storeMediaAsset(thumbnail, folder, "IMAGE");
+            m.setThumbnailS3Key(thumbUrl);
+            return moduleRepo.save(m);
+        } catch (Exception e) {
+            throw new IllegalStateException("Thumbnail upload failed: " + e.getMessage(), e);
+        }
+    }
+
+    private String storeMediaAsset(MultipartFile file, String folder, String contentType) throws Exception {
+        String mediaUrl = null;
+        if (cloudinaryStorageService.isConfigured()) {
+            try {
+                mediaUrl = cloudinaryStorageService.uploadFile(file, folder, contentType);
+            } catch (Exception ignored) {
+                mediaUrl = null;
+            }
+        }
+        if (mediaUrl == null) {
+            Files.createDirectories(PublicMediaController.UPLOAD_ROOT);
+            String original = file.getOriginalFilename() == null ? "material" : file.getOriginalFilename();
+            String safeName = UUID.randomUUID().toString().substring(0, 8) + "_"
+                    + original.replaceAll("[^a-zA-Z0-9._-]", "_");
+            Path dest = PublicMediaController.UPLOAD_ROOT.resolve(safeName).normalize();
+            Files.copy(file.getInputStream(), dest, StandardCopyOption.REPLACE_EXISTING);
+            mediaUrl = "/api/v1/public/media/" + safeName;
+        }
+        return mediaUrl;
     }
 
     @PatchMapping("/modules/{id}/demo-question")
