@@ -41,7 +41,7 @@ class FicApiClient {
     try {
       await _client
           .get(Uri.parse('$baseUrl/public/media/health'))
-          .timeout(const Duration(seconds: 45));
+          .timeout(const Duration(seconds: 60));
     } catch (_) {}
   }
 
@@ -75,19 +75,51 @@ class FicApiClient {
     required String loginId,
     required String password,
   }) async {
-    final res = await _client
-        .post(
-          Uri.parse('$baseUrl/auth/login'),
-          headers: _headers(authenticated: false),
-          body: jsonEncode({
-            'loginId': loginId.trim().toUpperCase(),
-            'password': password.trim(),
-          }),
-        )
-        .timeout(const Duration(seconds: 60));
-    final data = _decodeResponse(res) as Map<String, dynamic>;
-    _accessToken = data['accessToken'] as String?;
-    return data;
+    final body = jsonEncode({
+      'loginId': loginId.trim().toUpperCase(),
+      'password': password.trim(),
+    });
+    const maxAttempts = 12;
+    Object? lastError;
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        final res = await _client
+            .post(
+              Uri.parse('$baseUrl/auth/login'),
+              headers: _headers(authenticated: false),
+              body: body,
+            )
+            .timeout(const Duration(seconds: 25));
+
+        if (res.statusCode == 502 ||
+            res.statusCode == 503 ||
+            res.statusCode == 504) {
+          lastError = ApiException(
+            'Server waking up (${res.statusCode})',
+            statusCode: res.statusCode,
+          );
+          if (attempt < maxAttempts) {
+            await Future<void>.delayed(const Duration(seconds: 4));
+            continue;
+          }
+        }
+
+        final data = _decodeResponse(res) as Map<String, dynamic>;
+        _accessToken = data['accessToken'] as String?;
+        return data;
+      } on ApiException {
+        rethrow;
+      } catch (e) {
+        lastError = e;
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(const Duration(seconds: 4));
+          continue;
+        }
+      }
+    }
+
+    throw lastError ?? ApiException('Server took too long to wake up');
   }
 
   Future<Map<String, dynamic>> fetchDashboard() async {

@@ -14,41 +14,60 @@ export async function loginAdminApi(loginId: string, password: string) {
     password: password.trim(),
   });
 
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: payload,
-    });
-  } catch {
-    // Retry once after brief pause in case Render free-tier container just woke up
-    await new Promise((r) => setTimeout(r, 2500));
+  // Auto-wake retry loop (up to ~120s) for Render Free-Tier Spring Boot cold start
+  const maxAttempts = 12;
+  let lastStatus: number | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      res = await fetch(`${API_BASE_URL}/auth/login`, {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 25000);
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: payload,
+        signal: controller.signal,
       });
-    } catch {
-      throw new Error(
-        'Cloud server is waking up from idle sleep. Please wait 10–15 seconds and click Sign In again.'
-      );
+      window.clearTimeout(timer);
+
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Invalid Admin Login ID or Password.');
+      }
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        lastStatus = res.status;
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 4000));
+          continue;
+        }
+      }
+      if (!res.ok) {
+        throw new Error(
+          `Server returned status ${res.status}. Please retry in a moment.`
+        );
+      }
+      return (await res.json()) as {
+        accessToken: string;
+        loginId: string;
+        fullName: string;
+        role: string;
+      };
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        err.message.includes('Invalid Admin Login ID')
+      ) {
+        throw err;
+      }
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 4000));
+        continue;
+      }
     }
   }
 
-  if (res.status === 401 || res.status === 403) {
-    throw new Error('Invalid Admin Login ID or Password.');
-  }
-  if (!res.ok) {
-    throw new Error(`Server returned status ${res.status}. Please retry in a moment.`);
-  }
-  return (await res.json()) as {
-    accessToken: string;
-    loginId: string;
-    fullName: string;
-    role: string;
-  };
+  throw new Error(
+    `Cloud server took longer than expected to wake up${lastStatus ? ` (${lastStatus})` : ''}. Please click Sign In once more.`
+  );
 }
 
 export const INITIAL_BANKS: Bank[] = [
