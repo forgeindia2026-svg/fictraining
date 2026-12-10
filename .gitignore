@@ -49,3 +49,8 @@ app.*.map.json
 backend-spring/target/
 admin-web-react/node_modules/
 admin-web-react/dist/
+
+# Android Play Store Upload Keystore & Signing Credentials (keep private, never commit)
+android/key.properties
+android/app/*.jks
+android/app/*.keystore

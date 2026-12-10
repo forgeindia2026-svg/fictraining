@@ -1,4 +1,4 @@
-package com.example.fictraining
+package in.forgeindiaconnect.fictraining
 
 import io.flutter.embedding.android.FlutterActivity
 

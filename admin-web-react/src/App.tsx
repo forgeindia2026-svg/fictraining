@@ -777,6 +777,64 @@ export default function App() {
     setNewCustomPassword('');
   }
 
+  async function handleUpdateCandidatePhone(cand: CandidateRecord) {
+    const raw = window.prompt(
+      `Enter 10-digit Mobile Number for ${cand.fullName} (this becomes their Login ID):`,
+      cand.phone && cand.phone.replace(/\D/g, '').length >= 10
+        ? cand.phone.replace(/\D/g, '').slice(-10)
+        : ''
+    );
+    if (!raw) return;
+    let digits = raw.replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+    if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+    if (digits.length < 10) {
+      setGeneratedCreds('Please enter a valid 10-digit Mobile Number.');
+      return;
+    }
+
+    if (adminUser?.mode === 'LIVE' && adminUser.token) {
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/admin/candidates/${encodeURIComponent(cand.loginId)}/phone`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminUser.token}`,
+            },
+            body: JSON.stringify({ phone: digits }),
+          }
+        );
+        if (!res.ok) {
+          const msg = await res.text();
+          throw new Error(msg || `Status ${res.status}`);
+        }
+        setCandidates((prev) =>
+          prev.map((c) =>
+            c.id === cand.id ? { ...c, loginId: digits, phone: digits } : c
+          )
+        );
+        setGeneratedCreds(
+          `Updated ${cand.fullName} -> Mobile Login ID is now ${digits}`
+        );
+      } catch (err) {
+        setGeneratedCreds(
+          `Failed to update mobile number: ${err instanceof Error ? err.message : 'Server error'}`
+        );
+      }
+    } else {
+      setCandidates((prev) =>
+        prev.map((c) =>
+          c.id === cand.id ? { ...c, loginId: digits, phone: digits } : c
+        )
+      );
+      setGeneratedCreds(
+        `Demo Mobile Login ID updated for ${cand.fullName} -> ${digits}`
+      );
+    }
+  }
+
   async function handleResetCandidatePassword(loginIdToReset: string) {
     const nextPwd = window.prompt(
       `Enter a new password for ${loginIdToReset} (min 4 characters):`,
@@ -1731,6 +1789,115 @@ export default function App() {
     }
   }
 
+  // Public Google Play Store Privacy Policy Page (/privacy or ?privacy=1)
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.pathname.toLowerCase().startsWith('/privacy') ||
+      window.location.search.toLowerCase().includes('privacy'))
+  ) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          background: '#f8fafc',
+          padding: '36px 18px',
+          fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+          color: '#0f172a',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 820,
+            margin: '0 auto',
+            background: '#ffffff',
+            borderRadius: 20,
+            border: '1px solid #e2e8f0',
+            padding: '32px 28px',
+            boxShadow: '0 10px 28px rgba(15,23,42,0.06)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
+            <img
+              src="/fic-logo.png"
+              alt="Forge India Connect"
+              style={{ width: 52, height: 52, borderRadius: 12, objectFit: 'cover' }}
+            />
+            <div>
+              <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>
+                Privacy Policy — FIC Banking Training
+              </h1>
+              <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
+                Forge India Connect Pvt. Ltd. • Effective Date: December 2026
+              </div>
+            </div>
+          </div>
+
+          <p style={{ fontSize: 14, lineHeight: 1.65, color: '#334155' }}>
+            <strong>FIC Banking Training</strong> (&quot;the App&quot;) is operated by{' '}
+            <strong>Forge India Connect</strong> to provide structured banking &amp;
+            insurance recruitment readiness, video lectures, PDF study materials,
+            assessments, and AI mock interview training for enrolled candidates.
+          </p>
+
+          <h3 style={{ fontSize: 16, marginTop: 22, marginBottom: 6 }}>
+            1. Information We Collect
+          </h3>
+          <ul style={{ fontSize: 14, lineHeight: 1.7, color: '#334155', paddingLeft: 20 }}>
+            <li>
+              <strong>Account &amp; Profile Details:</strong> Candidate full name,
+              registered mobile number (used as login ID), optional email address,
+              assigned partner bank track, and course completion progress.
+            </li>
+            <li>
+              <strong>Camera &amp; Microphone (User-Initiated Only):</strong> Accessed
+              strictly during the AI Video Mock Interview and Grooming Video
+              Submission stages when initiated by the candidate, so training
+              coordinators can review interview readiness and provide feedback.
+            </li>
+            <li>
+              <strong>Certification Documents:</strong> Candidate-uploaded NISM
+              scorecard images for coordinator verification and FIC Readiness
+              Certificate generation.
+            </li>
+          </ul>
+
+          <h3 style={{ fontSize: 16, marginTop: 22, marginBottom: 6 }}>
+            2. How We Use Information
+          </h3>
+          <p style={{ fontSize: 14, lineHeight: 1.65, color: '#334155' }}>
+            Collected data is used exclusively to deliver banking training lessons,
+            evaluate assessments and mock interviews, verify grooming and NISM
+            submissions, and issue official FIC Training Readiness Certificates. We{' '}
+            <strong>do not sell, rent, or share</strong> candidate data with
+            third-party advertisers.
+          </p>
+
+          <h3 style={{ fontSize: 16, marginTop: 22, marginBottom: 6 }}>
+            3. Data Security &amp; Retention
+          </h3>
+          <p style={{ fontSize: 14, lineHeight: 1.65, color: '#334155' }}>
+            All network communication is encrypted over HTTPS/TLS with JWT
+            authentication and BCrypt-hashed passwords. Candidates may request
+            account or recording deletion at any time through their Forge India
+            Connect training coordinator.
+          </p>
+
+          <h3 style={{ fontSize: 16, marginTop: 22, marginBottom: 6 }}>
+            4. Contact &amp; Data Deletion Requests
+          </h3>
+          <p style={{ fontSize: 14, lineHeight: 1.65, color: '#334155', marginBottom: 0 }}>
+            For privacy inquiries or account/data deletion requests, contact{' '}
+            <strong>Forge India Connect Support</strong> at{' '}
+            <a href="mailto:support@forgeindiaconnect.in" style={{ color: '#1d4ed8' }}>
+              support@forgeindiaconnect.in
+            </a>
+            .
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!adminUser) {
     return (
       <div className="login-shell">
@@ -2301,14 +2468,24 @@ export default function App() {
                         )}
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          className="btn btn-outline"
-                          style={{ padding: '4px 10px', fontSize: 12 }}
-                          onClick={() => void handleResetCandidatePassword(c.loginId)}
-                        >
-                          Reset Password
-                        </button>
+                        <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{ padding: '4px 10px', fontSize: 12, color: '#1d4ed8', borderColor: '#bfdbfe' }}
+                            onClick={() => void handleUpdateCandidatePhone(c)}
+                          >
+                            {/^\d{10}$/.test(c.loginId) ? 'Change Mobile' : 'Set Mobile'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{ padding: '4px 10px', fontSize: 12 }}
+                            onClick={() => void handleResetCandidatePassword(c.loginId)}
+                          >
+                            Reset Password
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

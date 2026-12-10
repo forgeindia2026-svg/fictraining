@@ -121,6 +121,27 @@ public class CandidateWorkflowService {
     }
 
     @Transactional
+    public User updateCandidatePhoneLogin(String currentLoginId, String rawPhone) {
+        User user = userRepo.findByLoginId(currentLoginId.trim().toUpperCase())
+                .orElseThrow(() -> new IllegalArgumentException("Candidate user not found: " + currentLoginId));
+        String digits = normalizePhoneDigits(rawPhone);
+        if (digits.length() < 10) {
+            throw new IllegalArgumentException("Please enter a valid 10-digit mobile number.");
+        }
+        for (User existing : userRepo.findAll()) {
+            if (!existing.getId().equals(user.getId())) {
+                if (digits.equalsIgnoreCase(existing.getLoginId())
+                        || (existing.getPhone() != null && digits.equals(normalizePhoneDigits(existing.getPhone())))) {
+                    throw new IllegalArgumentException("Mobile number " + digits + " is already assigned to another candidate.");
+                }
+            }
+        }
+        user.setLoginId(digits);
+        user.setPhone(digits);
+        return userRepo.save(user);
+    }
+
+    @Transactional
     public CandidateProfile completeBankPrep(String loginId) {
         CandidateProfile c = getByLoginId(loginId);
         c.setBankPrepCompleted(true);

@@ -151,6 +151,7 @@ public class AdminController {
     }
 
     public record ResetPasswordRequest(@NotBlank String password) {}
+    public record UpdatePhoneLoginRequest(@NotBlank String phone) {}
 
     @PatchMapping("/candidates/{loginId}/password")
     public Map<String, String> resetCandidatePassword(
@@ -158,6 +159,14 @@ public class AdminController {
             @Valid @RequestBody ResetPasswordRequest req) {
         workflowService.resetCandidatePassword(loginId, req.password());
         return Map.of("status", "ok", "loginId", loginId.trim().toUpperCase());
+    }
+
+    @PatchMapping("/candidates/{loginId}/phone")
+    public Map<String, String> updateCandidatePhoneLogin(
+            @PathVariable String loginId,
+            @Valid @RequestBody UpdatePhoneLoginRequest req) {
+        User updated = workflowService.updateCandidatePhoneLogin(loginId, req.phone());
+        return Map.of("status", "ok", "loginId", updated.getLoginId(), "phone", updated.getPhone());
     }
 
     public record CreateMockQuestionRequest(
