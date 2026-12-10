@@ -793,322 +793,393 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
             children: [
               // Real Embedded Video Lecture Player (Native Aspect Ratio + Auto-Hiding Controls)
               if ((module.videoUrl ?? '').trim().isNotEmpty)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    color: Colors.black,
-                    constraints: const BoxConstraints(
-                      minHeight: 210,
-                      maxHeight: 360,
-                    ),
-                    child: _videoInitialized && _videoController != null
-                        ? GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _toggleInlineControls,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                // Center video at its true aspect ratio so portrait 9:16 or 16:9 never stretches!
-                                Center(
-                                  child: AspectRatio(
-                                    aspectRatio:
-                                        _videoController!.value.aspectRatio > 0
-                                        ? _videoController!.value.aspectRatio
-                                        : (16 / 9),
-                                    child: VideoPlayer(_videoController!),
-                                  ),
-                                ),
-                                // Auto-hiding YouTube-style overlay controls
-                                AnimatedOpacity(
-                                  opacity:
-                                      (_showInlineControls ||
-                                          !_videoController!.value.isPlaying)
-                                      ? 1.0
-                                      : 0.0,
-                                  duration: const Duration(milliseconds: 220),
-                                  child: IgnorePointer(
-                                    ignoring:
-                                        !(_showInlineControls ||
-                                            !_videoController!.value.isPlaying),
-                                    child: Container(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.28,
+                Builder(
+                  builder: (context) {
+                    final ctrl = _videoController;
+                    final ar = (ctrl != null &&
+                            _videoInitialized &&
+                            ctrl.value.aspectRatio > 0)
+                        ? ctrl.value.aspectRatio
+                        : (16 / 9);
+                    final playerHeight = ar < 1.0 ? 360.0 : 220.0;
+                    final isPlaying =
+                        ctrl != null && _videoInitialized && ctrl.value.isPlaying;
+                    final controlsVisible = _showInlineControls || !isPlaying;
+
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: playerHeight,
+                        child: ColoredBox(
+                          color: Colors.black,
+                          child: _videoInitialized && ctrl != null
+                              ? Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    // 1. Video frame at its true aspect ratio (never stretches portrait or landscape)
+                                    Center(
+                                      child: AspectRatio(
+                                        aspectRatio: ar,
+                                        child: VideoPlayer(ctrl),
                                       ),
-                                      child: Stack(
-                                        alignment: Alignment.center,
-                                        children: [
-                                          // Center Play / Pause button
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
+                                    ),
+                                    // 2. Full-box tap target: starts video if paused at 0:00, or toggles controls when playing
+                                    Positioned.fill(
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          if (!ctrl.value.isPlaying) {
+                                            ctrl.play();
+                                            setState(
+                                              () => _showInlineControls = true,
+                                            );
+                                            _scheduleInlineAutoHide();
+                                          } else {
+                                            _toggleInlineControls();
+                                          }
+                                        },
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                    // 3. Auto-hiding YouTube-style overlay pinned cleanly to full box edges
+                                    Positioned.fill(
+                                      child: AnimatedOpacity(
+                                        opacity: controlsVisible ? 1.0 : 0.0,
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        child: IgnorePointer(
+                                          ignoring: !controlsVisible,
+                                          child: Stack(
+                                            fit: StackFit.expand,
                                             children: [
-                                              IconButton(
-                                                iconSize: 30,
-                                                color: Colors.white,
-                                                tooltip: 'Rewind 10s',
-                                                onPressed: () {
-                                                  final pos =
-                                                      _videoController!
-                                                          .value
-                                                          .position -
-                                                      const Duration(
-                                                        seconds: 10,
-                                                      );
-                                                  _videoController!.seekTo(
-                                                    pos < Duration.zero
-                                                        ? Duration.zero
-                                                        : pos,
-                                                  );
-                                                  _scheduleInlineAutoHide();
-                                                },
-                                                icon: const Icon(
-                                                  Icons.replay_10_rounded,
+                                              // Subtle dim scrim that passes background taps through to toggle hide
+                                              IgnorePointer(
+                                                child: ColoredBox(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.25),
                                                 ),
                                               ),
-                                              const SizedBox(width: 14),
-                                              GestureDetector(
-                                                onTap: () {
-                                                  setState(() {
-                                                    if (_videoController!
-                                                        .value
-                                                        .isPlaying) {
-                                                      _videoController!.pause();
-                                                      _inlineControlsTimer
-                                                          ?.cancel();
-                                                      _showInlineControls =
-                                                          true;
-                                                    } else {
-                                                      _videoController!.play();
-                                                      _showInlineControls =
-                                                          true;
-                                                      _scheduleInlineAutoHide();
-                                                    }
-                                                  });
-                                                },
-                                                child: Container(
-                                                  padding: const EdgeInsets.all(
-                                                    13,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.black
-                                                        .withValues(alpha: 0.6),
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                  child: Icon(
-                                                    _videoController!
-                                                            .value
-                                                            .isPlaying
-                                                        ? Icons.pause_rounded
-                                                        : Icons
-                                                              .play_arrow_rounded,
-                                                    color: Colors.white,
-                                                    size: 38,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (!(_skipLocked &&
-                                                  !_videoWatchedFully)) ...[
-                                                const SizedBox(width: 14),
-                                                IconButton(
-                                                  iconSize: 30,
-                                                  color: Colors.white,
-                                                  tooltip: 'Forward 10s',
-                                                  onPressed: () {
-                                                    final dur =
-                                                        _videoController!
-                                                            .value
-                                                            .duration;
-                                                    final pos =
-                                                        _videoController!
-                                                            .value
-                                                            .position +
-                                                        const Duration(
-                                                          seconds: 10,
-                                                        );
-                                                    _videoController!.seekTo(
-                                                      pos > dur ? dur : pos,
-                                                    );
-                                                    _scheduleInlineAutoHide();
-                                                  },
-                                                  icon: const Icon(
-                                                    Icons.forward_10_rounded,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          // Bottom timeline + mute + fullscreen bar
-                                          Positioned(
-                                            left: 0,
-                                            right: 0,
-                                            bottom: 0,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    12,
-                                                    14,
-                                                    8,
-                                                    6,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  colors: [
-                                                    Colors.transparent,
-                                                    Colors.black.withValues(
-                                                      alpha: 0.78,
-                                                    ),
-                                                  ],
-                                                  begin: Alignment.topCenter,
-                                                  end: Alignment.bottomCenter,
-                                                ),
-                                              ),
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  VideoProgressIndicator(
-                                                    _videoController!,
-                                                    allowScrubbing:
-                                                        !(_skipLocked &&
-                                                            !_videoWatchedFully),
-                                                    colors:
-                                                        const VideoProgressColors(
-                                                          playedColor: Color(
-                                                            0xFF38BDF8,
-                                                          ),
-                                                          bufferedColor:
-                                                              Colors.white30,
-                                                          backgroundColor:
-                                                              Colors.white12,
-                                                        ),
-                                                  ),
-                                                  const SizedBox(height: 2),
-                                                  Row(
-                                                    children: [
-                                                      Text(
-                                                        '${_fmtDur(_videoController!.value.position)} / ${_fmtDur(_videoController!.value.duration)}',
-                                                        style: const TextStyle(
-                                                          color: Colors.white,
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w600,
+                                              // Center Play / Pause + Rewind / Forward buttons
+                                              Center(
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Container(
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                              alpha: 0.5,
+                                                            ),
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                      child: IconButton(
+                                                        iconSize: 28,
+                                                        color: Colors.white,
+                                                        tooltip: 'Rewind 10s',
+                                                        onPressed: () {
+                                                          final pos =
+                                                              ctrl
+                                                                  .value
+                                                                  .position -
+                                                              const Duration(
+                                                                seconds: 10,
+                                                              );
+                                                          ctrl.seekTo(
+                                                            pos < Duration.zero
+                                                                ? Duration.zero
+                                                                : pos,
+                                                          );
+                                                          _scheduleInlineAutoHide();
+                                                        },
+                                                        icon: const Icon(
+                                                          Icons
+                                                              .replay_10_rounded,
                                                         ),
                                                       ),
-                                                      const Spacer(),
-                                                      IconButton(
-                                                        visualDensity:
-                                                            VisualDensity
-                                                                .compact,
+                                                    ),
+                                                    const SizedBox(width: 18),
+                                                    Container(
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                              alpha: 0.68,
+                                                            ),
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                      child: IconButton(
+                                                        iconSize: 42,
+                                                        padding:
+                                                            const EdgeInsets.all(
+                                                              12,
+                                                            ),
+                                                        color: Colors.white,
+                                                        tooltip: isPlaying
+                                                            ? 'Pause'
+                                                            : 'Play',
                                                         onPressed: () {
-                                                          setState(() {
-                                                            _videoMuted =
-                                                                !_videoMuted;
-                                                            _videoController!
-                                                                .setVolume(
+                                                          if (ctrl
+                                                              .value
+                                                              .isPlaying) {
+                                                            ctrl.pause();
+                                                            _inlineControlsTimer
+                                                                ?.cancel();
+                                                            setState(
+                                                              () =>
+                                                                  _showInlineControls =
+                                                                      true,
+                                                            );
+                                                          } else {
+                                                            ctrl.play();
+                                                            setState(
+                                                              () =>
+                                                                  _showInlineControls =
+                                                                      true,
+                                                            );
+                                                            _scheduleInlineAutoHide();
+                                                          }
+                                                        },
+                                                        icon: Icon(
+                                                          isPlaying
+                                                              ? Icons
+                                                                    .pause_rounded
+                                                              : Icons
+                                                                    .play_arrow_rounded,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (!(_skipLocked &&
+                                                        !_videoWatchedFully)) ...[
+                                                      const SizedBox(width: 18),
+                                                      Container(
+                                                        decoration:
+                                                            BoxDecoration(
+                                                              color: Colors
+                                                                  .black
+                                                                  .withValues(
+                                                                    alpha: 0.5,
+                                                                  ),
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                            ),
+                                                        child: IconButton(
+                                                          iconSize: 28,
+                                                          color: Colors.white,
+                                                          tooltip:
+                                                              'Forward 10s',
+                                                          onPressed: () {
+                                                            final dur = ctrl
+                                                                .value
+                                                                .duration;
+                                                            final pos =
+                                                                ctrl
+                                                                    .value
+                                                                    .position +
+                                                                const Duration(
+                                                                  seconds: 10,
+                                                                );
+                                                            ctrl.seekTo(
+                                                              pos > dur
+                                                                  ? dur
+                                                                  : pos,
+                                                            );
+                                                            _scheduleInlineAutoHide();
+                                                          },
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .forward_10_rounded,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
+                                                ),
+                                              ),
+                                              // Bottom bar pinned strictly to bottom of player box
+                                              Positioned(
+                                                left: 0,
+                                                right: 0,
+                                                bottom: 0,
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.fromLTRB(
+                                                        14,
+                                                        16,
+                                                        8,
+                                                        8,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    gradient: LinearGradient(
+                                                      colors: [
+                                                        Colors.transparent,
+                                                        Colors.black.withValues(
+                                                          alpha: 0.84,
+                                                        ),
+                                                      ],
+                                                      begin:
+                                                          Alignment.topCenter,
+                                                      end: Alignment
+                                                          .bottomCenter,
+                                                    ),
+                                                  ),
+                                                  child: Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      VideoProgressIndicator(
+                                                        ctrl,
+                                                        allowScrubbing:
+                                                            !(_skipLocked &&
+                                                                !_videoWatchedFully),
+                                                        colors:
+                                                            const VideoProgressColors(
+                                                              playedColor:
+                                                                  Color(
+                                                                    0xFF38BDF8,
+                                                                  ),
+                                                              bufferedColor:
+                                                                  Colors
+                                                                      .white30,
+                                                              backgroundColor:
+                                                                  Colors
+                                                                      .white12,
+                                                            ),
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      Row(
+                                                        children: [
+                                                          Text(
+                                                            '${_fmtDur(ctrl.value.position)} / ${_fmtDur(ctrl.value.duration)}',
+                                                            style:
+                                                                const TextStyle(
+                                                                  color: Colors
+                                                                      .white,
+                                                                  fontSize: 12,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                ),
+                                                          ),
+                                                          const Spacer(),
+                                                          IconButton(
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            onPressed: () {
+                                                              setState(() {
+                                                                _videoMuted =
+                                                                    !_videoMuted;
+                                                                ctrl.setVolume(
                                                                   _videoMuted
                                                                       ? 0.0
                                                                       : 1.0,
                                                                 );
-                                                          });
-                                                          _scheduleInlineAutoHide();
-                                                        },
-                                                        icon: Icon(
-                                                          _videoMuted
-                                                              ? Icons
-                                                                    .volume_off_rounded
-                                                              : Icons
-                                                                    .volume_up_rounded,
-                                                          color: Colors.white,
-                                                          size: 20,
-                                                        ),
-                                                      ),
-                                                      IconButton(
-                                                        tooltip: 'Full Screen',
-                                                        visualDensity:
-                                                            VisualDensity
-                                                                .compact,
-                                                        onPressed: () async {
-                                                          _inlineControlsTimer
-                                                              ?.cancel();
-                                                          await Navigator.of(
-                                                            context,
-                                                          ).push(
-                                                            MaterialPageRoute<
-                                                              void
-                                                            >(
-                                                              builder: (_) =>
-                                                                  _FullscreenVideoPlayerPage(
-                                                                    controller:
-                                                                        _videoController!,
-                                                                    title: module
-                                                                        .title,
-                                                                    skipLocked:
-                                                                        _skipLocked &&
-                                                                        !_videoWatchedFully,
-                                                                  ),
+                                                              });
+                                                              _scheduleInlineAutoHide();
+                                                            },
+                                                            icon: Icon(
+                                                              _videoMuted
+                                                                  ? Icons
+                                                                        .volume_off_rounded
+                                                                  : Icons
+                                                                        .volume_up_rounded,
+                                                              color:
+                                                                  Colors.white,
+                                                              size: 20,
                                                             ),
-                                                          );
-                                                          if (mounted) {
-                                                            setState(() {
-                                                              _showInlineControls =
-                                                                  true;
-                                                            });
-                                                            _scheduleInlineAutoHide();
-                                                          }
-                                                        },
-                                                        icon: const Icon(
-                                                          Icons
-                                                              .fullscreen_rounded,
-                                                          color: Colors.white,
-                                                          size: 22,
-                                                        ),
+                                                          ),
+                                                          IconButton(
+                                                            tooltip:
+                                                                'Full Screen',
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            onPressed: () async {
+                                                              _inlineControlsTimer
+                                                                  ?.cancel();
+                                                              await Navigator.of(
+                                                                context,
+                                                              ).push(
+                                                                MaterialPageRoute<
+                                                                  void
+                                                                >(
+                                                                  builder: (_) =>
+                                                                      _FullscreenVideoPlayerPage(
+                                                                        controller:
+                                                                            ctrl,
+                                                                        title: module
+                                                                            .title,
+                                                                        skipLocked:
+                                                                            _skipLocked &&
+                                                                            !_videoWatchedFully,
+                                                                      ),
+                                                                ),
+                                                              );
+                                                              if (mounted) {
+                                                                setState(() {
+                                                                  _showInlineControls =
+                                                                      true;
+                                                                });
+                                                                _scheduleInlineAutoHide();
+                                                              }
+                                                            },
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .fullscreen_rounded,
+                                                              color:
+                                                                  Colors.white,
+                                                              size: 22,
+                                                            ),
+                                                          ),
+                                                        ],
                                                       ),
                                                     ],
                                                   ),
-                                                ],
+                                                ),
                                               ),
-                                            ),
+                                            ],
                                           ),
-                                        ],
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : SizedBox(
-                            height: 210,
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(20),
-                                child: _videoError != null
-                                    ? Text(
-                                        _videoError!,
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 12.5,
-                                        ),
-                                      )
-                                    : const Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          CircularProgressIndicator(
-                                            color: Color(0xFF38BDF8),
-                                          ),
-                                          SizedBox(height: 10),
-                                          Text(
-                                            'Loading Banking Video Lecture...',
-                                            style: TextStyle(
+                                  ],
+                                )
+                              : Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: _videoError != null
+                                        ? Text(
+                                            _videoError!,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
                                               color: Colors.white70,
                                               fontSize: 12.5,
                                             ),
+                                          )
+                                        : const Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              CircularProgressIndicator(
+                                                color: Color(0xFF38BDF8),
+                                              ),
+                                              SizedBox(height: 10),
+                                              Text(
+                                                'Loading Banking Video Lecture...',
+                                                style: TextStyle(
+                                                  color: Colors.white70,
+                                                  fontSize: 12.5,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                        ],
-                                      ),
-                              ),
-                            ),
-                          ),
-                  ),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               const SizedBox(height: 14),
 
