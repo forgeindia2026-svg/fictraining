@@ -66,6 +66,7 @@ class StudyModule {
     this.pdfTitle,
     this.pdfUrl,
     this.demoQuestion,
+    this.demoQuestions = const [],
     this.isCompleted = false,
   });
 
@@ -81,7 +82,14 @@ class StudyModule {
   final String? pdfTitle;
   final String? pdfUrl;
   final QuizQuestion? demoQuestion;
+  final List<QuizQuestion> demoQuestions;
   final bool isCompleted;
+
+  List<QuizQuestion> get allDemoQuestions {
+    if (demoQuestions.isNotEmpty) return demoQuestions;
+    if (demoQuestion != null) return [demoQuestion!];
+    return const [];
+  }
 
   StudyModule copyWith({
     bool? isCompleted,
@@ -90,6 +98,7 @@ class StudyModule {
     String? thumbnailUrl,
     String? pdfUrl,
     QuizQuestion? demoQuestion,
+    List<QuizQuestion>? demoQuestions,
   }) {
     return StudyModule(
       id: id,
@@ -104,6 +113,7 @@ class StudyModule {
       pdfTitle: pdfTitle,
       pdfUrl: pdfUrl ?? this.pdfUrl,
       demoQuestion: demoQuestion ?? this.demoQuestion,
+      demoQuestions: demoQuestions ?? this.demoQuestions,
       isCompleted: isCompleted ?? this.isCompleted,
     );
   }

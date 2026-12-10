@@ -356,10 +356,12 @@ class _RichLessonCard extends StatelessWidget {
                         icon: Icons.picture_as_pdf_rounded,
                         label: 'PDF Notes',
                       ),
-                    if (module.demoQuestion != null || !isLiveMode)
-                      const _MiniTag(
+                    if (module.allDemoQuestions.isNotEmpty || !isLiveMode)
+                      _MiniTag(
                         icon: Icons.quiz_outlined,
-                        label: 'Quick Check',
+                        label: module.allDemoQuestions.length > 1
+                            ? '${module.allDemoQuestions.length} Quiz Qs'
+                            : 'Quick Check',
                       ),
                   ],
                 ),
@@ -613,7 +615,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
 
   late int _currentIndex;
   bool _isPlayingAudio = false;
-  int? _selectedMiniQuizOption;
+  final Map<int, int> _selectedQuizAnswers = <int, int>{};
 
   @override
   void initState() {
@@ -1281,39 +1283,54 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
               ),
               const SizedBox(height: 18),
 
-              // Mini Knowledge Check (Admin-uploaded Demo Question in Live Mode)
+              // Mini Knowledge Check (Unlimited Admin-uploaded Demo Questions in Live Mode)
               Builder(
                 builder: (context) {
-                  final QuizQuestion? activeDemoQ = module.demoQuestion ??
-                      (!widget.controller.isLiveMode
-                          ? QuizQuestion(
-                              id: 'offline-${module.id}',
-                              question: extras.quizQ,
-                              options: extras.quizOptions,
-                              correctIndex: extras.correctIdx,
-                            )
-                          : null);
+                  final List<QuizQuestion> activeQuestions =
+                      module.allDemoQuestions.isNotEmpty
+                          ? module.allDemoQuestions
+                          : (!widget.controller.isLiveMode
+                              ? [
+                                  QuizQuestion(
+                                    id: 'offline-${module.id}',
+                                    question: extras.quizQ,
+                                    options: extras.quizOptions,
+                                    correctIndex: extras.correctIdx,
+                                  ),
+                                ]
+                              : const <QuizQuestion>[]);
 
-                  final bool isCorrectlyAnswered = activeDemoQ != null &&
-                      _selectedMiniQuizOption == activeDemoQ.correctIndex;
-                  final bool isWronglyAnswered = activeDemoQ != null &&
-                      _selectedMiniQuizOption != null &&
-                      _selectedMiniQuizOption != activeDemoQ.correctIndex;
+                  int correctCount = 0;
+                  bool hasAnyWrong = false;
+                  for (var qi = 0; qi < activeQuestions.length; qi++) {
+                    final picked = _selectedQuizAnswers[qi];
+                    if (picked != null) {
+                      if (picked == activeQuestions[qi].correctIndex) {
+                        correctCount++;
+                      } else {
+                        hasAnyWrong = true;
+                      }
+                    }
+                  }
+                  final bool allCorrectlyAnswered =
+                      activeQuestions.isNotEmpty &&
+                          correctCount == activeQuestions.length;
+
                   final bool hasLessonVideo =
                       (module.videoUrl ?? '').trim().isNotEmpty &&
                           _videoInitialized;
                   final bool videoGatePassed = module.isCompleted ||
                       !hasLessonVideo ||
                       _videoWatchedFully;
-                  final bool quizGatePassed = activeDemoQ == null ||
+                  final bool quizGatePassed = activeQuestions.isEmpty ||
                       module.isCompleted ||
-                      isCorrectlyAnswered;
+                      allCorrectlyAnswered;
                   final bool canProceed = videoGatePassed && quizGatePassed;
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (activeDemoQ != null)
+                      if (activeQuestions.isNotEmpty)
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -1322,10 +1339,12 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                               children: [
                                 Row(
                                   children: [
-                                    const Expanded(
+                                    Expanded(
                                       child: Text(
-                                        'Quick Knowledge Check',
-                                        style: TextStyle(
+                                        activeQuestions.length > 1
+                                            ? 'Quick Knowledge Check (${activeQuestions.length} Questions)'
+                                            : 'Quick Knowledge Check',
+                                        style: const TextStyle(
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w800,
                                           color: AppColors.navy,
@@ -1338,7 +1357,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                                         vertical: 3,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: (isCorrectlyAnswered ||
+                                        color: (allCorrectlyAnswered ||
                                                     module.isCompleted
                                                 ? AppColors.success
                                                 : AppColors.warning)
@@ -1346,13 +1365,16 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Text(
-                                        isCorrectlyAnswered || module.isCompleted
+                                        allCorrectlyAnswered ||
+                                                module.isCompleted
                                             ? 'PASSED'
-                                            : 'REQUIRED',
+                                            : activeQuestions.length > 1
+                                                ? '$correctCount/${activeQuestions.length} CORRECT'
+                                                : 'REQUIRED',
                                         style: TextStyle(
                                           fontSize: 10.5,
                                           fontWeight: FontWeight.w800,
-                                          color: isCorrectlyAnswered ||
+                                          color: allCorrectlyAnswered ||
                                                   module.isCompleted
                                               ? AppColors.success
                                               : const Color(0xFFB45309),
@@ -1361,81 +1383,130 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  activeDemoQ.question,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
                                 const SizedBox(height: 10),
-                                ...List.generate(activeDemoQ.options.length,
-                                    (optIdx) {
-                                  final isPicked =
-                                      _selectedMiniQuizOption == optIdx;
-                                  final isCorrect =
-                                      optIdx == activeDemoQ.correctIndex;
-                                  Color border = AppColors.border;
-                                  Color bg = AppColors.surfaceBg;
-                                  if (isPicked) {
-                                    border = isCorrect
-                                        ? AppColors.success
-                                        : AppColors.danger;
-                                    bg = border.withValues(alpha: 0.12);
-                                  }
+                                ...List.generate(activeQuestions.length,
+                                    (qIdx) {
+                                  final qItem = activeQuestions[qIdx];
+                                  final pickedOpt = _selectedQuizAnswers[qIdx];
                                   return Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(10),
-                                      onTap: () => setState(
-                                        () => _selectedMiniQuizOption = optIdx,
-                                      ),
-                                      child: Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 10,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: bg,
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          border: Border.all(
-                                            color: border,
-                                            width: 1.4,
+                                    padding: EdgeInsets.only(
+                                      bottom: qIdx < activeQuestions.length - 1
+                                          ? 14
+                                          : 0,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (activeQuestions.length > 1)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 4,
+                                            ),
+                                            child: Text(
+                                              'QUESTION ${qIdx + 1} OF ${activeQuestions.length}',
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: AppColors.accentBlue,
+                                                letterSpacing: 0.4,
+                                              ),
+                                            ),
+                                          ),
+                                        Text(
+                                          qItem.question,
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                activeDemoQ.options[optIdx],
-                                                style: const TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w600,
+                                        const SizedBox(height: 8),
+                                        ...List.generate(qItem.options.length,
+                                            (optIdx) {
+                                          final isPicked = pickedOpt == optIdx;
+                                          final isCorrect =
+                                              optIdx == qItem.correctIndex;
+                                          Color border = AppColors.border;
+                                          Color bg = AppColors.surfaceBg;
+                                          if (isPicked) {
+                                            border = isCorrect
+                                                ? AppColors.success
+                                                : AppColors.danger;
+                                            bg = border.withValues(alpha: 0.12);
+                                          }
+                                          return Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 8,
+                                            ),
+                                            child: InkWell(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              onTap: () => setState(
+                                                () =>
+                                                    _selectedQuizAnswers[qIdx] =
+                                                        optIdx,
+                                              ),
+                                              child: Container(
+                                                width: double.infinity,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 12,
+                                                  vertical: 10,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: bg,
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: border,
+                                                    width: 1.4,
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        qItem.options[optIdx],
+                                                        style: const TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (isPicked)
+                                                      Icon(
+                                                        isCorrect
+                                                            ? Icons
+                                                                .check_circle_rounded
+                                                            : Icons
+                                                                .cancel_rounded,
+                                                        color: border,
+                                                        size: 18,
+                                                      ),
+                                                  ],
                                                 ),
                                               ),
                                             ),
-                                            if (isPicked)
-                                              Icon(
-                                                isCorrect
-                                                    ? Icons.check_circle_rounded
-                                                    : Icons.cancel_rounded,
-                                                color: border,
-                                                size: 18,
-                                              ),
-                                          ],
-                                        ),
-                                      ),
+                                          );
+                                        }),
+                                        if (qIdx < activeQuestions.length - 1)
+                                          const Padding(
+                                            padding: EdgeInsets.only(top: 4),
+                                            child: Divider(
+                                              height: 1,
+                                              color: AppColors.border,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   );
                                 }),
-                                if (isWronglyAnswered)
+                                if (hasAnyWrong && !allCorrectlyAnswered)
                                   const Padding(
-                                    padding: EdgeInsets.only(top: 4),
+                                    padding: EdgeInsets.only(top: 6),
                                     child: Text(
-                                      'Incorrect answer. Please select the correct option to complete this lesson.',
+                                      'One or more answers are incorrect. Select the correct option for every question to continue.',
                                       style: TextStyle(
                                         color: AppColors.danger,
                                         fontSize: 12,
@@ -1443,11 +1514,11 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                                       ),
                                     ),
                                   ),
-                                if (isCorrectlyAnswered)
+                                if (allCorrectlyAnswered)
                                   const Padding(
-                                    padding: EdgeInsets.only(top: 4),
+                                    padding: EdgeInsets.only(top: 6),
                                     child: Text(
-                                      'Correct answer! You can now complete this lesson.',
+                                      'All questions answered correctly! You can now complete this lesson.',
                                       style: TextStyle(
                                         color: AppColors.success,
                                         fontSize: 12,
@@ -1473,7 +1544,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                                 SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    'No Demo Question attached to this lesson yet. Admin can add one in FIC Admin Portal.',
+                                    'No Demo Questions attached to this lesson yet. Admin can add questions in FIC Admin Portal.',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       color: AppColors.textSecondary,
@@ -1486,7 +1557,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                         ),
                       const SizedBox(height: 18),
 
-                      // Complete & Next Lesson Button (Gated by Correct Demo Answer)
+                      // Complete & Next Lesson Button (Gated by All Correct Demo Answers)
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: !canProceed
@@ -1502,7 +1573,9 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                                 content: Text(
                                   !videoGatePassed
                                       ? 'Please watch the full lesson video to complete this lesson.'
-                                      : 'Please answer the Quick Knowledge Check correctly to complete this lesson.',
+                                      : activeQuestions.length > 1
+                                          ? 'Please answer all ${activeQuestions.length} Quick Knowledge Check questions correctly ($correctCount/${activeQuestions.length} done).'
+                                          : 'Please answer the Quick Knowledge Check correctly to complete this lesson.',
                                 ),
                                 backgroundColor: AppColors.danger,
                               ),
@@ -1516,7 +1589,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                             _tts.stop();
                             setState(() {
                               _isPlayingAudio = false;
-                              _selectedMiniQuizOption = null;
+                              _selectedQuizAnswers.clear();
                               _currentIndex++;
                             });
                             _initVideoForCurrent();
@@ -1535,10 +1608,12 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                           !videoGatePassed
                               ? 'Watch Full Video to Continue'
                               : !canProceed
-                              ? 'Answer Demo Question Correctly to Continue'
-                              : _currentIndex < modules.length - 1
-                                  ? 'Complete & Next Lesson'
-                                  : 'Finish Day 1–2 Course',
+                                  ? (activeQuestions.length > 1
+                                      ? 'Answer All ${activeQuestions.length} Questions Correctly ($correctCount/${activeQuestions.length})'
+                                      : 'Answer Demo Question Correctly to Continue')
+                                  : _currentIndex < modules.length - 1
+                                      ? 'Complete & Next Lesson'
+                                      : 'Finish Course',
                         ),
                       ),
                     ],

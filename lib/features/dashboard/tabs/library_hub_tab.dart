@@ -471,11 +471,14 @@ class _LibraryHubTabState extends State<LibraryHubTab> {
                                           label: 'PDF Notes',
                                           color: Color(0xFFDC2626),
                                         ),
-                                      if (module.demoQuestion != null)
-                                        const _MediaTag(
+                                      if (module.allDemoQuestions.isNotEmpty)
+                                        _MediaTag(
                                           icon: Icons.quiz_rounded,
-                                          label: 'Quick Check',
-                                          color: Color(0xFF7C3AED),
+                                          label: module.allDemoQuestions.length >
+                                                  1
+                                              ? '${module.allDemoQuestions.length} Quiz Qs'
+                                              : 'Quick Check',
+                                          color: const Color(0xFF7C3AED),
                                         ),
                                     ],
                                   ),

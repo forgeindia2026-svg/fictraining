@@ -1,5 +1,6 @@
 package com.fic.training.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fic.training.entity.*;
 import com.fic.training.model.Enums.ReviewStatus;
 import com.fic.training.repository.*;
@@ -33,6 +34,7 @@ public class AdminController {
     private final CandidateWorkflowService workflowService;
     private final CloudinaryStorageService cloudinaryStorageService;
     private final LiveInterviewMonitorService liveMonitorService;
+    private final ObjectMapper objectMapper;
 
     public AdminController(
             BankRepository bankRepo,
@@ -44,7 +46,8 @@ public class AdminController {
             MockInterviewQuestionRepository mockQuestionRepo,
             CandidateWorkflowService workflowService,
             CloudinaryStorageService cloudinaryStorageService,
-            LiveInterviewMonitorService liveMonitorService) {
+            LiveInterviewMonitorService liveMonitorService,
+            ObjectMapper objectMapper) {
         this.bankRepo = bankRepo;
         this.moduleRepo = moduleRepo;
         this.candidateRepo = candidateRepo;
@@ -55,6 +58,7 @@ public class AdminController {
         this.workflowService = workflowService;
         this.cloudinaryStorageService = cloudinaryStorageService;
         this.liveMonitorService = liveMonitorService;
+        this.objectMapper = objectMapper;
     }
 
     public record CreateBankRequest(
@@ -92,7 +96,16 @@ public class AdminController {
             String demoOptionB,
             String demoOptionC,
             String demoOptionD,
-            Integer demoCorrectIndex) {}
+            Integer demoCorrectIndex,
+            String demoQuestionsJson) {}
+
+    public record DemoQuestionItemDto(
+            String question,
+            String optionA,
+            String optionB,
+            String optionC,
+            String optionD,
+            Integer correctIndex) {}
 
     public record DemoQuestionRequest(
             String demoQuestion,
@@ -100,7 +113,9 @@ public class AdminController {
             String demoOptionB,
             String demoOptionC,
             String demoOptionD,
-            Integer demoCorrectIndex) {}
+            Integer demoCorrectIndex,
+            String demoQuestionsJson,
+            List<DemoQuestionItemDto> questions) {}
 
     public record UpdateModuleDetailsRequest(
             UUID bankId,
@@ -314,8 +329,10 @@ public class AdminController {
             m.setThumbnailS3Key(req.thumbnailS3Key().trim());
         }
         m.setSequenceOrder(Math.max(1, req.sequenceOrder()));
-        applyDemoQuestion(
+        applyDemoQuestions(
                 m,
+                req.demoQuestionsJson(),
+                null,
                 req.demoQuestion(),
                 req.demoOptionA(),
                 req.demoOptionB(),
@@ -339,6 +356,7 @@ public class AdminController {
             @RequestParam(required = false) String demoOptionC,
             @RequestParam(required = false) String demoOptionD,
             @RequestParam(required = false) Integer demoCorrectIndex,
+            @RequestParam(required = false) String demoQuestionsJson,
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "pdfFile", required = false) MultipartFile pdfFile,
             @RequestParam(value = "thumbnail", required = false) MultipartFile thumbnail) {
@@ -397,8 +415,10 @@ public class AdminController {
             m.setPdfS3Key(attachedPdfUrl);
             m.setThumbnailS3Key(thumbUrl);
             m.setSequenceOrder(moduleRepo.findByBankIdOrderByDayNumberAscSequenceOrderAsc(bankId).size() + 1);
-            applyDemoQuestion(
+            applyDemoQuestions(
                     m,
+                    demoQuestionsJson,
+                    null,
                     demoQuestion,
                     demoOptionA,
                     demoOptionB,
@@ -530,8 +550,10 @@ public class AdminController {
             @RequestBody DemoQuestionRequest req) {
         TrainingModule m = moduleRepo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Module not found"));
-        applyDemoQuestion(
+        applyDemoQuestions(
                 m,
+                req.demoQuestionsJson(),
+                req.questions(),
                 req.demoQuestion(),
                 req.demoOptionA(),
                 req.demoOptionB(),
@@ -541,29 +563,82 @@ public class AdminController {
         return moduleRepo.save(m);
     }
 
-    private void applyDemoQuestion(
+    private void applyDemoQuestions(
             TrainingModule m,
-            String question,
+            String rawQuestionsJson,
+            List<DemoQuestionItemDto> dtoList,
+            String singleQ,
             String optA,
             String optB,
             String optC,
             String optD,
             Integer correctIdx) {
-        if (question == null || question.trim().isEmpty()) {
+        List<DemoQuestionItemDto> parsed = new java.util.ArrayList<>();
+        if (dtoList != null && !dtoList.isEmpty()) {
+            parsed.addAll(dtoList);
+        } else if (rawQuestionsJson != null && !rawQuestionsJson.trim().isEmpty()) {
+            try {
+                List<DemoQuestionItemDto> fromJson = objectMapper.readValue(
+                        rawQuestionsJson.trim(),
+                        objectMapper.getTypeFactory().constructCollectionType(List.class, DemoQuestionItemDto.class));
+                if (fromJson != null) {
+                    parsed.addAll(fromJson);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        List<DemoQuestionItemDto> cleaned = new java.util.ArrayList<>();
+        for (DemoQuestionItemDto item : parsed) {
+            if (item == null || item.question() == null || item.question().trim().isEmpty()) {
+                continue;
+            }
+            String a = cleanOpt(item.optionA());
+            String b = cleanOpt(item.optionB());
+            String c = cleanOpt(item.optionC());
+            String d = cleanOpt(item.optionD());
+            int count = 0;
+            if (a != null) count++;
+            if (b != null) count++;
+            if (c != null) count++;
+            if (d != null) count++;
+            if (count < 2) continue;
+            int safeIdx = item.correctIndex() == null ? 0 : Math.max(0, Math.min(3, item.correctIndex()));
+            cleaned.add(new DemoQuestionItemDto(item.question().trim(), a, b, c, d, safeIdx));
+        }
+
+        if (cleaned.isEmpty() && singleQ != null && !singleQ.trim().isEmpty()) {
+            String a = cleanOpt(optA);
+            String b = cleanOpt(optB);
+            String c = cleanOpt(optC);
+            String d = cleanOpt(optD);
+            int safeIdx = correctIdx == null ? 0 : Math.max(0, Math.min(3, correctIdx));
+            cleaned.add(new DemoQuestionItemDto(singleQ.trim(), a, b, c, d, safeIdx));
+        }
+
+        if (cleaned.isEmpty()) {
             m.setDemoQuestion(null);
             m.setDemoOptionA(null);
             m.setDemoOptionB(null);
             m.setDemoOptionC(null);
             m.setDemoOptionD(null);
             m.setDemoCorrectIndex(null);
+            m.setDemoQuestionsJson(null);
             return;
         }
-        m.setDemoQuestion(question.trim());
-        m.setDemoOptionA(cleanOpt(optA));
-        m.setDemoOptionB(cleanOpt(optB));
-        m.setDemoOptionC(cleanOpt(optC));
-        m.setDemoOptionD(cleanOpt(optD));
-        m.setDemoCorrectIndex(correctIdx == null ? 0 : Math.max(0, Math.min(3, correctIdx)));
+
+        DemoQuestionItemDto first = cleaned.get(0);
+        m.setDemoQuestion(first.question());
+        m.setDemoOptionA(first.optionA());
+        m.setDemoOptionB(first.optionB());
+        m.setDemoOptionC(first.optionC());
+        m.setDemoOptionD(first.optionD());
+        m.setDemoCorrectIndex(first.correctIndex());
+        try {
+            m.setDemoQuestionsJson(objectMapper.writeValueAsString(cleaned));
+        } catch (Exception e) {
+            m.setDemoQuestionsJson(null);
+        }
     }
 
     private String cleanOpt(String val) {

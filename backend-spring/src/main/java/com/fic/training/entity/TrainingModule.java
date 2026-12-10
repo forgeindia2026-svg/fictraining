@@ -60,6 +60,9 @@ public class TrainingModule {
     @Column(name = "demo_correct_index")
     private Integer demoCorrectIndex;
 
+    @Column(name = "demo_questions_json", columnDefinition = "TEXT")
+    private String demoQuestionsJson;
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public Bank getBank() { return bank; }
@@ -94,4 +97,6 @@ public class TrainingModule {
     public void setDemoOptionD(String demoOptionD) { this.demoOptionD = demoOptionD; }
     public Integer getDemoCorrectIndex() { return demoCorrectIndex; }
     public void setDemoCorrectIndex(Integer demoCorrectIndex) { this.demoCorrectIndex = demoCorrectIndex; }
+    public String getDemoQuestionsJson() { return demoQuestionsJson; }
+    public void setDemoQuestionsJson(String demoQuestionsJson) { this.demoQuestionsJson = demoQuestionsJson; }
 }

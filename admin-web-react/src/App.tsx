@@ -162,6 +162,68 @@ interface LiveInterviewSession {
   updatedAt: string;
 }
 
+interface DemoQuestionDraft {
+  question: string;
+  optionA: string;
+  optionB: string;
+  optionC: string;
+  optionD: string;
+  correctIndex: number;
+}
+
+const EMPTY_DEMO_QUESTION: DemoQuestionDraft = {
+  question: '',
+  optionA: '',
+  optionB: '',
+  optionC: '',
+  optionD: '',
+  correctIndex: 0,
+};
+
+function parseDemoQuestionsFromServer(m: {
+  demoQuestionsJson?: string;
+  demoQuestion?: string;
+  demoOptionA?: string;
+  demoOptionB?: string;
+  demoOptionC?: string;
+  demoOptionD?: string;
+  demoCorrectIndex?: number;
+}): DemoQuestionDraft[] {
+  if (m.demoQuestionsJson && m.demoQuestionsJson.trim()) {
+    try {
+      const arr = JSON.parse(m.demoQuestionsJson) as Array<Partial<DemoQuestionDraft>>;
+      if (Array.isArray(arr) && arr.length > 0) {
+        const cleaned = arr
+          .filter((q) => q && typeof q.question === 'string' && q.question.trim().length > 0)
+          .map((q) => ({
+            question: (q.question ?? '').trim(),
+            optionA: (q.optionA ?? '').trim(),
+            optionB: (q.optionB ?? '').trim(),
+            optionC: (q.optionC ?? '').trim(),
+            optionD: (q.optionD ?? '').trim(),
+            correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : 0,
+          }));
+        if (cleaned.length > 0) return cleaned;
+      }
+    } catch {
+      // Fallback to single legacy fields
+    }
+  }
+  if (m.demoQuestion && m.demoQuestion.trim()) {
+    return [
+      {
+        question: m.demoQuestion.trim(),
+        optionA: (m.demoOptionA ?? '').trim(),
+        optionB: (m.demoOptionB ?? '').trim(),
+        optionC: (m.demoOptionC ?? '').trim(),
+        optionD: (m.demoOptionD ?? '').trim(),
+        correctIndex: m.demoCorrectIndex ?? 0,
+      },
+    ];
+  }
+  return [];
+}
+
 interface TrainingContentItem {
   id: string;
   bankName: string;
@@ -179,6 +241,7 @@ interface TrainingContentItem {
   demoOptionC?: string;
   demoOptionD?: string;
   demoCorrectIndex?: number;
+  demoQuestions?: DemoQuestionDraft[];
 }
 
 const INITIAL_CONTENT: TrainingContentItem[] = [
@@ -305,22 +368,16 @@ export default function App() {
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
 
-  // Lesson Demo Question (Quick Knowledge Check) Upload State
-  const [modDemoQ, setModDemoQ] = useState('');
-  const [modOptA, setModOptA] = useState('');
-  const [modOptB, setModOptB] = useState('');
-  const [modOptC, setModOptC] = useState('');
-  const [modOptD, setModOptD] = useState('');
-  const [modCorrectIdx, setModCorrectIdx] = useState('0');
+  // Lesson Demo Questions (Unlimited Quick Knowledge Check Questions per Lesson)
+  const [modDemoQuestions, setModDemoQuestions] = useState<DemoQuestionDraft[]>([
+    { ...EMPTY_DEMO_QUESTION },
+  ]);
 
-  // Edit Existing Lesson Demo Question State
+  // Edit Existing Lesson Demo Questions State
   const [editingDemoId, setEditingDemoId] = useState<string | null>(null);
-  const [editDemoQ, setEditDemoQ] = useState('');
-  const [editOptA, setEditOptA] = useState('');
-  const [editOptB, setEditOptB] = useState('');
-  const [editOptC, setEditOptC] = useState('');
-  const [editOptD, setEditOptD] = useState('');
-  const [editCorrectIdx, setEditCorrectIdx] = useState('0');
+  const [editDemoQuestions, setEditDemoQuestions] = useState<DemoQuestionDraft[]>([
+    { ...EMPTY_DEMO_QUESTION },
+  ]);
   const [savingDemoQ, setSavingDemoQ] = useState(false);
 
   // Edit Existing Lesson Details & Media State
@@ -836,41 +893,46 @@ export default function App() {
           demoOptionC?: string;
           demoOptionD?: string;
           demoCorrectIndex?: number;
+          demoQuestionsJson?: string;
         }>;
         const apiOrigin = API_BASE_URL.replace(/\/api\/v1$/, '');
         setContentItems(
-          liveMods.map((m) => ({
-            id: m.id,
-            bankName: m.bank?.name ?? 'HDFC Bank',
-            dayNumber: m.dayNumber,
-            dayTitle: m.dayTitle,
-            category: m.category,
-            contentType: m.contentType,
-            title: m.title,
-            mediaUrl: m.s3Key.startsWith('/')
-              ? `${apiOrigin}${m.s3Key}`
-              : m.s3Key,
-            pdfUrl: m.pdfS3Key
-              ? m.pdfS3Key.startsWith('/')
-                ? `${apiOrigin}${m.pdfS3Key}`
-                : m.pdfS3Key
-              : m.contentType === 'PDF'
-              ? m.s3Key.startsWith('/')
+          liveMods.map((m) => {
+            const parsedQs = parseDemoQuestionsFromServer(m);
+            return {
+              id: m.id,
+              bankName: m.bank?.name ?? 'HDFC Bank',
+              dayNumber: m.dayNumber,
+              dayTitle: m.dayTitle,
+              category: m.category,
+              contentType: m.contentType,
+              title: m.title,
+              mediaUrl: m.s3Key.startsWith('/')
                 ? `${apiOrigin}${m.s3Key}`
-                : m.s3Key
-              : undefined,
-            thumbnailUrl: m.thumbnailS3Key
-              ? m.thumbnailS3Key.startsWith('/')
-                ? `${apiOrigin}${m.thumbnailS3Key}`
-                : m.thumbnailS3Key
-              : undefined,
-            demoQuestion: m.demoQuestion,
-            demoOptionA: m.demoOptionA,
-            demoOptionB: m.demoOptionB,
-            demoOptionC: m.demoOptionC,
-            demoOptionD: m.demoOptionD,
-            demoCorrectIndex: m.demoCorrectIndex,
-          }))
+                : m.s3Key,
+              pdfUrl: m.pdfS3Key
+                ? m.pdfS3Key.startsWith('/')
+                  ? `${apiOrigin}${m.pdfS3Key}`
+                  : m.pdfS3Key
+                : m.contentType === 'PDF'
+                ? m.s3Key.startsWith('/')
+                  ? `${apiOrigin}${m.s3Key}`
+                  : m.s3Key
+                : undefined,
+              thumbnailUrl: m.thumbnailS3Key
+                ? m.thumbnailS3Key.startsWith('/')
+                  ? `${apiOrigin}${m.thumbnailS3Key}`
+                  : m.thumbnailS3Key
+                : undefined,
+              demoQuestion: parsedQs[0]?.question ?? m.demoQuestion,
+              demoOptionA: parsedQs[0]?.optionA ?? m.demoOptionA,
+              demoOptionB: parsedQs[0]?.optionB ?? m.demoOptionB,
+              demoOptionC: parsedQs[0]?.optionC ?? m.demoOptionC,
+              demoOptionD: parsedQs[0]?.optionD ?? m.demoOptionD,
+              demoCorrectIndex: parsedQs[0]?.correctIndex ?? m.demoCorrectIndex,
+              demoQuestions: parsedQs,
+            };
+          })
         );
       }
       if (candsRes.ok) {
@@ -1127,6 +1189,26 @@ export default function App() {
     setUploadStatus(null);
     const effectiveType: 'VIDEO' | 'PDF' = selectedFile ? 'VIDEO' : 'PDF';
 
+    const validQuestions =
+      modCategory === 'BANK_PREP'
+        ? modDemoQuestions
+            .map((q) => ({
+              question: q.question.trim(),
+              optionA: q.optionA.trim(),
+              optionB: q.optionB.trim(),
+              optionC: q.optionC.trim(),
+              optionD: q.optionD.trim(),
+              correctIndex: Number(q.correctIndex) || 0,
+            }))
+            .filter(
+              (q) =>
+                q.question.length > 0 &&
+                [q.optionA, q.optionB, q.optionC, q.optionD].filter(
+                  (o) => o.length > 0
+                ).length >= 2
+            )
+        : [];
+
     try {
       if (adminUser?.mode === 'LIVE' && adminUser.token) {
         const formData = new FormData();
@@ -1138,13 +1220,15 @@ export default function App() {
         }
         formData.append('title', modTitle.trim());
         formData.append('contentType', effectiveType);
-        if (modCategory === 'BANK_PREP' && modDemoQ.trim()) {
-          formData.append('demoQuestion', modDemoQ.trim());
-          formData.append('demoOptionA', modOptA.trim());
-          formData.append('demoOptionB', modOptB.trim());
-          formData.append('demoOptionC', modOptC.trim());
-          if (modOptD.trim()) formData.append('demoOptionD', modOptD.trim());
-          formData.append('demoCorrectIndex', modCorrectIdx);
+        if (validQuestions.length > 0) {
+          const first = validQuestions[0];
+          formData.append('demoQuestion', first.question);
+          formData.append('demoOptionA', first.optionA);
+          formData.append('demoOptionB', first.optionB);
+          formData.append('demoOptionC', first.optionC);
+          if (first.optionD) formData.append('demoOptionD', first.optionD);
+          formData.append('demoCorrectIndex', String(first.correctIndex));
+          formData.append('demoQuestionsJson', JSON.stringify(validQuestions));
         }
         if (selectedFile) {
           formData.append('file', selectedFile);
@@ -1169,6 +1253,9 @@ export default function App() {
         const parts = [
           selectedFile ? `Video "${selectedFile.name}"` : null,
           selectedPdfFile ? `PDF "${selectedPdfFile.name}"` : null,
+          validQuestions.length > 0
+            ? `${validQuestions.length} Quiz Question(s)`
+            : null,
         ].filter(Boolean);
         setUploadStatus(`Uploaded ${parts.join(' + ')} and published to Candidate App!`);
       } else {
@@ -1180,6 +1267,7 @@ export default function App() {
         const activeThumb = selectedFile
           ? customThumbFile ?? autoThumbFile
           : null;
+        const first = validQuestions[0];
         setContentItems((prev) => [
           {
             id: `mod-${Date.now()}`,
@@ -1195,12 +1283,13 @@ export default function App() {
             mediaUrl: vidUrl || pdfBlobUrl || '',
             pdfUrl: pdfBlobUrl,
             thumbnailUrl: activeThumb ? URL.createObjectURL(activeThumb) : undefined,
-            demoQuestion: modCategory === 'BANK_PREP' && modDemoQ.trim() ? modDemoQ.trim() : undefined,
-            demoOptionA: modOptA.trim() || undefined,
-            demoOptionB: modOptB.trim() || undefined,
-            demoOptionC: modOptC.trim() || undefined,
-            demoOptionD: modOptD.trim() || undefined,
-            demoCorrectIndex: Number(modCorrectIdx) || 0,
+            demoQuestion: first?.question,
+            demoOptionA: first?.optionA || undefined,
+            demoOptionB: first?.optionB || undefined,
+            demoOptionC: first?.optionC || undefined,
+            demoOptionD: first?.optionD || undefined,
+            demoCorrectIndex: first?.correctIndex ?? 0,
+            demoQuestions: validQuestions,
           },
           ...prev,
         ]);
@@ -1212,12 +1301,7 @@ export default function App() {
       setCustomThumbFile(null);
       setAutoThumbFile(null);
       setThumbPreviewUrl(null);
-      setModDemoQ('');
-      setModOptA('');
-      setModOptB('');
-      setModOptC('');
-      setModOptD('');
-      setModCorrectIdx('0');
+      setModDemoQuestions([{ ...EMPTY_DEMO_QUESTION }]);
     } catch (err) {
       setUploadStatus(err instanceof Error ? err.message : 'Upload error');
     } finally {
@@ -1346,12 +1430,22 @@ export default function App() {
   function startEditDemoQuestion(item: TrainingContentItem) {
     setEditingModuleId(null);
     setEditingDemoId(item.id);
-    setEditDemoQ(item.demoQuestion ?? '');
-    setEditOptA(item.demoOptionA ?? '');
-    setEditOptB(item.demoOptionB ?? '');
-    setEditOptC(item.demoOptionC ?? '');
-    setEditOptD(item.demoOptionD ?? '');
-    setEditCorrectIdx(String(item.demoCorrectIndex ?? 0));
+    if (item.demoQuestions && item.demoQuestions.length > 0) {
+      setEditDemoQuestions(item.demoQuestions.map((q) => ({ ...q })));
+    } else if (item.demoQuestion && item.demoQuestion.trim()) {
+      setEditDemoQuestions([
+        {
+          question: item.demoQuestion,
+          optionA: item.demoOptionA ?? '',
+          optionB: item.demoOptionB ?? '',
+          optionC: item.demoOptionC ?? '',
+          optionD: item.demoOptionD ?? '',
+          correctIndex: item.demoCorrectIndex ?? 0,
+        },
+      ]);
+    } else {
+      setEditDemoQuestions([{ ...EMPTY_DEMO_QUESTION }]);
+    }
   }
 
   async function handleSaveDemoQuestion(e: React.FormEvent) {
@@ -1359,13 +1453,32 @@ export default function App() {
     if (!editingDemoId) return;
     setSavingDemoQ(true);
     try {
+      const cleaned = editDemoQuestions
+        .map((q) => ({
+          question: q.question.trim(),
+          optionA: q.optionA.trim(),
+          optionB: q.optionB.trim(),
+          optionC: q.optionC.trim(),
+          optionD: q.optionD.trim(),
+          correctIndex: Number(q.correctIndex) || 0,
+        }))
+        .filter(
+          (q) =>
+            q.question.length > 0 &&
+            [q.optionA, q.optionB, q.optionC, q.optionD].filter(
+              (o) => o.length > 0
+            ).length >= 2
+        );
+      const first = cleaned[0];
       const payload = {
-        demoQuestion: editDemoQ.trim(),
-        demoOptionA: editOptA.trim(),
-        demoOptionB: editOptB.trim(),
-        demoOptionC: editOptC.trim(),
-        demoOptionD: editOptD.trim() || null,
-        demoCorrectIndex: Number(editCorrectIdx) || 0,
+        demoQuestion: first?.question ?? '',
+        demoOptionA: first?.optionA ?? '',
+        demoOptionB: first?.optionB ?? '',
+        demoOptionC: first?.optionC ?? '',
+        demoOptionD: first?.optionD || null,
+        demoCorrectIndex: first?.correctIndex ?? 0,
+        questions: cleaned,
+        demoQuestionsJson: JSON.stringify(cleaned),
       };
       if (adminUser?.mode === 'LIVE' && adminUser.token) {
         const res = await fetch(
@@ -1379,7 +1492,7 @@ export default function App() {
             body: JSON.stringify(payload),
           }
         );
-        if (!res.ok) throw new Error('Failed to save demo question');
+        if (!res.ok) throw new Error('Failed to save demo questions');
         await loadLiveBanksAndModules(adminUser.token);
       } else {
         setContentItems((prev) =>
@@ -1387,19 +1500,24 @@ export default function App() {
             m.id === editingDemoId
               ? {
                   ...m,
-                  demoQuestion: payload.demoQuestion || undefined,
-                  demoOptionA: payload.demoOptionA || undefined,
-                  demoOptionB: payload.demoOptionB || undefined,
-                  demoOptionC: payload.demoOptionC || undefined,
-                  demoOptionD: payload.demoOptionD || undefined,
-                  demoCorrectIndex: payload.demoCorrectIndex,
+                  demoQuestion: first?.question || undefined,
+                  demoOptionA: first?.optionA || undefined,
+                  demoOptionB: first?.optionB || undefined,
+                  demoOptionC: first?.optionC || undefined,
+                  demoOptionD: first?.optionD || undefined,
+                  demoCorrectIndex: first?.correctIndex ?? 0,
+                  demoQuestions: cleaned,
                 }
               : m
           )
         );
       }
       setEditingDemoId(null);
-      setUploadStatus('Lesson Demo Question saved & published to Candidate App!');
+      setUploadStatus(
+        cleaned.length > 0
+          ? `Saved ${cleaned.length} Lesson Demo Question(s) & published to Candidate App!`
+          : 'Cleared Lesson Demo Questions.'
+      );
     } catch (err) {
       setUploadStatus(err instanceof Error ? err.message : 'Save failed');
     } finally {
@@ -2611,72 +2729,214 @@ export default function App() {
                     }}
                   >
                     <div
+                      className="row"
                       style={{
-                        fontWeight: 700,
-                        fontSize: 13.5,
-                        color: '#0f172a',
+                        justifyContent: 'space-between',
                         marginBottom: 4,
                       }}
                     >
-                      5. Lesson Demo Question (Quick Knowledge Check — Candidate Must Answer Correctly)
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: 13.5,
+                          color: '#0f172a',
+                        }}
+                      >
+                        5. Lesson Demo Questions ({modDemoQuestions.length}) — Quick Knowledge Check
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{
+                          padding: '6px 12px',
+                          background: '#ffffff',
+                          color: '#1d4ed8',
+                          borderColor: '#93c5fd',
+                          fontWeight: 700,
+                        }}
+                        onClick={() =>
+                          setModDemoQuestions((prev) => [
+                            ...prev,
+                            { ...EMPTY_DEMO_QUESTION },
+                          ])
+                        }
+                      >
+                        <Plus size={15} /> Add Another Question
+                      </button>
                     </div>
                     <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
-                      Add the post-lesson quiz question here. Only this Admin question will show after the lesson in the Candidate App.
+                      Add as many quiz questions as you want for this lesson. Candidates must answer all of them correctly to complete the lesson.
                     </div>
-                    <input
-                      className="input"
-                      style={{ width: '100%', marginBottom: 10 }}
-                      placeholder="Question (e.g. What is the full form of KYC in banking?)"
-                      value={modDemoQ}
-                      onChange={(e) => setModDemoQ(e.target.value)}
-                    />
-                    <div className="form-grid">
-                      <input
-                        className="input"
-                        placeholder="Option A *"
-                        value={modOptA}
-                        onChange={(e) => setModOptA(e.target.value)}
-                      />
-                      <input
-                        className="input"
-                        placeholder="Option B *"
-                        value={modOptB}
-                        onChange={(e) => setModOptB(e.target.value)}
-                      />
-                      <input
-                        className="input"
-                        placeholder="Option C *"
-                        value={modOptC}
-                        onChange={(e) => setModOptC(e.target.value)}
-                      />
-                      <input
-                        className="input"
-                        placeholder="Option D (Optional)"
-                        value={modOptD}
-                        onChange={(e) => setModOptD(e.target.value)}
-                      />
-                      <div>
-                        <label
+
+                    {modDemoQuestions.map((qItem, qIdx) => (
+                      <div
+                        key={qIdx}
+                        style={{
+                          padding: 14,
+                          borderRadius: 10,
+                          background: '#ffffff',
+                          border: '1px solid #e2e8f0',
+                          marginBottom:
+                            qIdx < modDemoQuestions.length - 1 ? 12 : 0,
+                        }}
+                      >
+                        <div
+                          className="row"
                           style={{
-                            display: 'block',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            marginBottom: 4,
+                            justifyContent: 'space-between',
+                            marginBottom: 8,
                           }}
                         >
-                          Correct Answer
-                        </label>
-                        <select
-                          className="select"
-                          value={modCorrectIdx}
-                          onChange={(e) => setModCorrectIdx(e.target.value)}
-                        >
-                          <option value="0">Option A</option>
-                          <option value="1">Option B</option>
-                          <option value="2">Option C</option>
-                          <option value="3">Option D</option>
-                        </select>
+                          <span
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 800,
+                              color: '#1d4ed8',
+                            }}
+                          >
+                            Question #{qIdx + 1}
+                          </span>
+                          {modDemoQuestions.length > 1 && (
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              style={{
+                                padding: '3px 9px',
+                                fontSize: 11.5,
+                                color: '#dc2626',
+                                borderColor: '#fecaca',
+                              }}
+                              onClick={() =>
+                                setModDemoQuestions((prev) =>
+                                  prev.filter((_, idx) => idx !== qIdx)
+                                )
+                              }
+                            >
+                              <Trash2 size={13} /> Remove
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          className="input"
+                          style={{ width: '100%', marginBottom: 10 }}
+                          placeholder={`Question ${qIdx + 1} (e.g. What is the full form of KYC in banking?)`}
+                          value={qItem.question}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setModDemoQuestions((prev) =>
+                              prev.map((it, idx) =>
+                                idx === qIdx ? { ...it, question: val } : it
+                              )
+                            );
+                          }}
+                        />
+                        <div className="form-grid">
+                          <input
+                            className="input"
+                            placeholder="Option A *"
+                            value={qItem.optionA}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setModDemoQuestions((prev) =>
+                                prev.map((it, idx) =>
+                                  idx === qIdx ? { ...it, optionA: val } : it
+                                )
+                              );
+                            }}
+                          />
+                          <input
+                            className="input"
+                            placeholder="Option B *"
+                            value={qItem.optionB}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setModDemoQuestions((prev) =>
+                                prev.map((it, idx) =>
+                                  idx === qIdx ? { ...it, optionB: val } : it
+                                )
+                              );
+                            }}
+                          />
+                          <input
+                            className="input"
+                            placeholder="Option C (Optional)"
+                            value={qItem.optionC}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setModDemoQuestions((prev) =>
+                                prev.map((it, idx) =>
+                                  idx === qIdx ? { ...it, optionC: val } : it
+                                )
+                              );
+                            }}
+                          />
+                          <input
+                            className="input"
+                            placeholder="Option D (Optional)"
+                            value={qItem.optionD}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setModDemoQuestions((prev) =>
+                                prev.map((it, idx) =>
+                                  idx === qIdx ? { ...it, optionD: val } : it
+                                )
+                              );
+                            }}
+                          />
+                          <div>
+                            <label
+                              style={{
+                                display: 'block',
+                                fontSize: 12,
+                                fontWeight: 600,
+                                marginBottom: 4,
+                              }}
+                            >
+                              Correct Answer
+                            </label>
+                            <select
+                              className="select"
+                              value={String(qItem.correctIndex)}
+                              onChange={(e) => {
+                                const val = Number(e.target.value) || 0;
+                                setModDemoQuestions((prev) =>
+                                  prev.map((it, idx) =>
+                                    idx === qIdx
+                                        ? { ...it, correctIndex: val }
+                                        : it
+                                  )
+                                );
+                              }}
+                            >
+                              <option value="0">Option A</option>
+                              <option value="1">Option B</option>
+                              <option value="2">Option C</option>
+                              <option value="3">Option D</option>
+                            </select>
+                          </div>
+                        </div>
                       </div>
+                    ))}
+
+                    <div style={{ marginTop: 12 }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{
+                          background: '#eff6ff',
+                          color: '#1d4ed8',
+                          borderColor: '#bfdbfe',
+                          fontWeight: 700,
+                        }}
+                        onClick={() =>
+                          setModDemoQuestions((prev) => [
+                            ...prev,
+                            { ...EMPTY_DEMO_QUESTION },
+                          ])
+                        }
+                      >
+                        <Plus size={15} /> Add Question #{modDemoQuestions.length + 1}
+                      </button>
                     </div>
                   </div>
                 )}
@@ -2913,83 +3173,216 @@ export default function App() {
                   background: '#eff6ff',
                 }}
               >
-                <h3 style={{ fontSize: 15.5, marginBottom: 4 }}>
-                  Add / Edit Lesson Demo Question
-                </h3>
+                <div
+                  className="row"
+                  style={{ justifyContent: 'space-between', marginBottom: 4 }}
+                >
+                  <h3 style={{ fontSize: 15.5, margin: 0 }}>
+                    Add / Edit Lesson Demo Questions ({editDemoQuestions.length})
+                  </h3>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{
+                      background: '#ffffff',
+                      color: '#1d4ed8',
+                      borderColor: '#93c5fd',
+                      fontWeight: 700,
+                      padding: '6px 12px',
+                    }}
+                    onClick={() =>
+                      setEditDemoQuestions((prev) => [
+                        ...prev,
+                        { ...EMPTY_DEMO_QUESTION },
+                      ])
+                    }
+                  >
+                    <Plus size={15} /> Add Another Question
+                  </button>
+                </div>
                 <p style={{ fontSize: 12, color: '#475569', marginBottom: 12 }}>
-                  Candidates must select the correct option below before completing this lesson.
+                  Add unlimited questions for this lesson. Candidates must answer every question below correctly before completing this lesson.
                 </p>
                 <form onSubmit={handleSaveDemoQuestion}>
-                  <input
-                    className="input"
-                    style={{ width: '100%', marginBottom: 10 }}
-                    placeholder="Demo Question *"
-                    value={editDemoQ}
-                    onChange={(e) => setEditDemoQ(e.target.value)}
-                    required
-                  />
-                  <div className="form-grid">
-                    <input
-                      className="input"
-                      placeholder="Option A *"
-                      value={editOptA}
-                      onChange={(e) => setEditOptA(e.target.value)}
-                      required
-                    />
-                    <input
-                      className="input"
-                      placeholder="Option B *"
-                      value={editOptB}
-                      onChange={(e) => setEditOptB(e.target.value)}
-                      required
-                    />
-                    <input
-                      className="input"
-                      placeholder="Option C *"
-                      value={editOptC}
-                      onChange={(e) => setEditOptC(e.target.value)}
-                      required
-                    />
-                    <input
-                      className="input"
-                      placeholder="Option D (Optional)"
-                      value={editOptD}
-                      onChange={(e) => setEditOptD(e.target.value)}
-                    />
-                    <div>
-                      <label
+                  {editDemoQuestions.map((qItem, qIdx) => (
+                    <div
+                      key={qIdx}
+                      style={{
+                        padding: 14,
+                        borderRadius: 10,
+                        background: '#ffffff',
+                        border: '1px solid #bfdbfe',
+                        marginBottom: 12,
+                      }}
+                    >
+                      <div
+                        className="row"
                         style={{
-                          display: 'block',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          marginBottom: 4,
+                          justifyContent: 'space-between',
+                          marginBottom: 8,
                         }}
                       >
-                        Correct Answer
-                      </label>
-                      <select
-                        className="select"
-                        value={editCorrectIdx}
-                        onChange={(e) => setEditCorrectIdx(e.target.value)}
-                      >
-                        <option value="0">Option A</option>
-                        <option value="1">Option B</option>
-                        <option value="2">Option C</option>
-                        <option value="3">Option D</option>
-                      </select>
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 800,
+                            color: '#1d4ed8',
+                          }}
+                        >
+                          Question #{qIdx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          style={{
+                            padding: '3px 9px',
+                            fontSize: 11.5,
+                            color: '#dc2626',
+                            borderColor: '#fecaca',
+                          }}
+                          onClick={() =>
+                            setEditDemoQuestions((prev) =>
+                              prev.length === 1
+                                ? [{ ...EMPTY_DEMO_QUESTION }]
+                                : prev.filter((_, idx) => idx !== qIdx)
+                            )
+                          }
+                        >
+                          <Trash2 size={13} />{' '}
+                          {editDemoQuestions.length === 1 ? 'Clear' : 'Remove'}
+                        </button>
+                      </div>
+                      <input
+                        className="input"
+                        style={{ width: '100%', marginBottom: 10 }}
+                        placeholder={`Question #${qIdx + 1} *`}
+                        value={qItem.question}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditDemoQuestions((prev) =>
+                            prev.map((it, idx) =>
+                              idx === qIdx ? { ...it, question: val } : it
+                            )
+                          );
+                        }}
+                      />
+                      <div className="form-grid">
+                        <input
+                          className="input"
+                          placeholder="Option A *"
+                          value={qItem.optionA}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditDemoQuestions((prev) =>
+                              prev.map((it, idx) =>
+                                idx === qIdx ? { ...it, optionA: val } : it
+                              )
+                            );
+                          }}
+                        />
+                        <input
+                          className="input"
+                          placeholder="Option B *"
+                          value={qItem.optionB}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditDemoQuestions((prev) =>
+                              prev.map((it, idx) =>
+                                idx === qIdx ? { ...it, optionB: val } : it
+                              )
+                            );
+                          }}
+                        />
+                        <input
+                          className="input"
+                          placeholder="Option C (Optional)"
+                          value={qItem.optionC}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditDemoQuestions((prev) =>
+                              prev.map((it, idx) =>
+                                idx === qIdx ? { ...it, optionC: val } : it
+                              )
+                            );
+                          }}
+                        />
+                        <input
+                          className="input"
+                          placeholder="Option D (Optional)"
+                          value={qItem.optionD}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditDemoQuestions((prev) =>
+                              prev.map((it, idx) =>
+                                idx === qIdx ? { ...it, optionD: val } : it
+                              )
+                            );
+                          }}
+                        />
+                        <div>
+                          <label
+                            style={{
+                              display: 'block',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              marginBottom: 4,
+                            }}
+                          >
+                            Correct Answer
+                          </label>
+                          <select
+                            className="select"
+                            value={String(qItem.correctIndex)}
+                            onChange={(e) => {
+                              const val = Number(e.target.value) || 0;
+                              setEditDemoQuestions((prev) =>
+                                prev.map((it, idx) =>
+                                  idx === qIdx
+                                    ? { ...it, correctIndex: val }
+                                    : it
+                                )
+                              );
+                            }}
+                          >
+                            <option value="0">Option A</option>
+                            <option value="1">Option B</option>
+                            <option value="2">Option C</option>
+                            <option value="3">Option D</option>
+                          </select>
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  ))}
                   <div className="row" style={{ marginTop: 12, gap: 10 }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{
+                        background: '#ffffff',
+                        color: '#1d4ed8',
+                        borderColor: '#93c5fd',
+                        fontWeight: 700,
+                      }}
+                      onClick={() =>
+                        setEditDemoQuestions((prev) => [
+                          ...prev,
+                          { ...EMPTY_DEMO_QUESTION },
+                        ])
+                      }
+                    >
+                      <Plus size={15} /> Add Question #{editDemoQuestions.length + 1}
+                    </button>
                     <button
                       type="submit"
                       className="btn btn-primary"
                       disabled={savingDemoQ}
                     >
-                      {savingDemoQ ? 'Saving...' : 'Save Demo Question'}
+                      {savingDemoQ ? 'Saving...' : 'Save All Demo Questions'}
                     </button>
                     <button
                       type="button"
                       className="btn btn-outline"
+                      style={{ background: '#ffffff' }}
                       onClick={() => setEditingDemoId(null)}
                     >
                       Cancel
@@ -3070,10 +3463,14 @@ export default function App() {
                         {item.category === 'BANK_PREP' ? (
                           <span
                             className={`pill ${
-                              item.demoQuestion ? 'pill-ready' : 'pill-pending'
+                              (item.demoQuestions?.length ?? (item.demoQuestion ? 1 : 0)) > 0
+                                ? 'pill-ready'
+                                : 'pill-pending'
                             }`}
                           >
-                            {item.demoQuestion ? 'Ready' : 'Not Set'}
+                            {(item.demoQuestions?.length ?? (item.demoQuestion ? 1 : 0)) > 0
+                              ? `${item.demoQuestions?.length ?? 1} Q Ready`
+                              : 'Not Set'}
                           </span>
                         ) : (
                           '—'
@@ -3096,7 +3493,9 @@ export default function App() {
                               style={{ padding: '6px 10px' }}
                               onClick={() => startEditDemoQuestion(item)}
                             >
-                              {item.demoQuestion ? 'Edit Q' : '+ Demo Q'}
+                              {(item.demoQuestions?.length ?? (item.demoQuestion ? 1 : 0)) > 0
+                                ? `Edit Q (${item.demoQuestions?.length ?? 1})`
+                                : '+ Demo Q'}
                             </button>
                           )}
                           {item.contentType === 'VIDEO' && (

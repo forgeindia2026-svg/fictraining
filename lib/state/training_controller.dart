@@ -371,30 +371,91 @@ class TrainingController extends ChangeNotifier {
               : (type == 'PDF' ? resolvedUrl : null);
           final resolvedVideoUrl = type == 'VIDEO' ? resolvedUrl : null;
           final title = (m['title'] ?? 'Banking Lesson').toString();
-          final rawQ = (m['demoQuestion'] ?? '').toString().trim();
-          QuizQuestion? parsedDemoQ;
-          if (rawQ.isNotEmpty) {
-            final opts = <String>[
-              for (final key in [
-                'demoOptionA',
-                'demoOptionB',
-                'demoOptionC',
-                'demoOptionD',
-              ])
-                if ((m[key] ?? '').toString().trim().isNotEmpty)
-                  (m[key] ?? '').toString().trim(),
-            ];
-            if (opts.length >= 2) {
+          final parsedDemoQuestions = <QuizQuestion>[];
+          final rawJson = (m['demoQuestionsJson'] ?? '').toString().trim();
+          if (rawJson.isNotEmpty) {
+            try {
+              final decoded = jsonDecode(rawJson);
+              if (decoded is List) {
+                for (var qi = 0; qi < decoded.length; qi++) {
+                  final item = decoded[qi];
+                  if (item is! Map) continue;
+                  final qText = (item['question'] ?? '').toString().trim();
+                  if (qText.isEmpty) continue;
+                  final rawSlots = <String>[
+                    (item['optionA'] ?? '').toString().trim(),
+                    (item['optionB'] ?? '').toString().trim(),
+                    (item['optionC'] ?? '').toString().trim(),
+                    (item['optionD'] ?? '').toString().trim(),
+                  ];
+                  final rawCorrect =
+                      (item['correctIndex'] as num?)?.toInt() ?? 0;
+                  final compactOpts = <String>[];
+                  var mappedCorrect = 0;
+                  for (var si = 0; si < rawSlots.length; si++) {
+                    if (rawSlots[si].isNotEmpty) {
+                      if (si == rawCorrect) {
+                        mappedCorrect = compactOpts.length;
+                      }
+                      compactOpts.add(rawSlots[si]);
+                    }
+                  }
+                  if (compactOpts.length >= 2) {
+                    parsedDemoQuestions.add(
+                      QuizQuestion(
+                        id: 'demo-${m['id'] ?? title}-$qi',
+                        question: qText,
+                        options: compactOpts,
+                        correctIndex: mappedCorrect.clamp(
+                          0,
+                          compactOpts.length - 1,
+                        ),
+                      ),
+                    );
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+
+          if (parsedDemoQuestions.isEmpty) {
+            final rawQ = (m['demoQuestion'] ?? '').toString().trim();
+            if (rawQ.isNotEmpty) {
+              final rawSlots = <String>[
+                (m['demoOptionA'] ?? '').toString().trim(),
+                (m['demoOptionB'] ?? '').toString().trim(),
+                (m['demoOptionC'] ?? '').toString().trim(),
+                (m['demoOptionD'] ?? '').toString().trim(),
+              ];
               final rawIdx = (m['demoCorrectIndex'] as num?)?.toInt() ?? 0;
-              final safeIdx = rawIdx.clamp(0, opts.length - 1);
-              parsedDemoQ = QuizQuestion(
-                id: 'demo-${m['id'] ?? title}',
-                question: rawQ,
-                options: opts,
-                correctIndex: safeIdx,
-              );
+              final compactOpts = <String>[];
+              var mappedCorrect = 0;
+              for (var si = 0; si < rawSlots.length; si++) {
+                if (rawSlots[si].isNotEmpty) {
+                  if (si == rawIdx) {
+                    mappedCorrect = compactOpts.length;
+                  }
+                  compactOpts.add(rawSlots[si]);
+                }
+              }
+              if (compactOpts.length >= 2) {
+                parsedDemoQuestions.add(
+                  QuizQuestion(
+                    id: 'demo-${m['id'] ?? title}',
+                    question: rawQ,
+                    options: compactOpts,
+                    correctIndex: mappedCorrect.clamp(
+                      0,
+                      compactOpts.length - 1,
+                    ),
+                  ),
+                );
+              }
             }
           }
+          final QuizQuestion? parsedDemoQ = parsedDemoQuestions.isNotEmpty
+              ? parsedDemoQuestions.first
+              : null;
           final rawDayTitle = (m['dayTitle'] ?? '').toString().trim();
           return StudyModule(
             id: (m['id'] ?? title).toString(),
@@ -412,6 +473,7 @@ class TrainingController extends ChangeNotifier {
             pdfTitle: '$title.pdf',
             pdfUrl: resolvedPdfUrl,
             demoQuestion: parsedDemoQ,
+            demoQuestions: parsedDemoQuestions,
             keyPoints: const [
               'Watch the full Admin-published lecture or read the attached PDF study guide.',
               'Review the key concepts before taking Stage 2 (Bank Assessment Test).',
