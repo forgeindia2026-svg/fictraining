@@ -129,9 +129,19 @@ public class CandidateController {
         return res;
     }
 
+    public record BankPrepProgressRequest(List<String> completedModuleIds, boolean allCompleted) {}
+
     @PostMapping("/bank-prep/complete")
     public CandidateProfile completeBankPrep(Authentication auth) {
         return workflowService.completeBankPrep(auth.getName());
+    }
+
+    @PostMapping("/bank-prep/progress")
+    public CandidateProfile saveBankPrepProgress(
+            Authentication auth,
+            @RequestBody BankPrepProgressRequest req) {
+        return workflowService.saveBankPrepProgress(
+                auth.getName(), req.completedModuleIds(), req.allCompleted());
     }
 
     @GetMapping("/modules")

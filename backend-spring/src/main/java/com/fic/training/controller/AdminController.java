@@ -31,6 +31,8 @@ public class AdminController {
     private final NismSubmissionRepository nismRepo;
     private final MockInterviewRepository mockInterviewRepo;
     private final MockInterviewQuestionRepository mockQuestionRepo;
+    private final AssessmentAttemptRepository attemptRepo;
+    private final CertificateRepository certificateRepo;
     private final CandidateWorkflowService workflowService;
     private final CloudinaryStorageService cloudinaryStorageService;
     private final LiveInterviewMonitorService liveMonitorService;
@@ -44,6 +46,8 @@ public class AdminController {
             NismSubmissionRepository nismRepo,
             MockInterviewRepository mockInterviewRepo,
             MockInterviewQuestionRepository mockQuestionRepo,
+            AssessmentAttemptRepository attemptRepo,
+            CertificateRepository certificateRepo,
             CandidateWorkflowService workflowService,
             CloudinaryStorageService cloudinaryStorageService,
             LiveInterviewMonitorService liveMonitorService,
@@ -55,6 +59,8 @@ public class AdminController {
         this.nismRepo = nismRepo;
         this.mockInterviewRepo = mockInterviewRepo;
         this.mockQuestionRepo = mockQuestionRepo;
+        this.attemptRepo = attemptRepo;
+        this.certificateRepo = certificateRepo;
         this.workflowService = workflowService;
         this.cloudinaryStorageService = cloudinaryStorageService;
         this.liveMonitorService = liveMonitorService;
@@ -142,6 +148,33 @@ public class AdminController {
     @GetMapping("/candidates")
     public List<CandidateProfile> listCandidates() {
         return candidateRepo.findAll();
+    }
+
+    @GetMapping("/candidates/{id}/progress")
+    public Map<String, Object> getCandidateDetailedProgress(@PathVariable UUID id) {
+        CandidateProfile c = candidateRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Candidate not found"));
+        List<TrainingModule> bankLessons = moduleRepo
+                .findByBankIdAndCategoryOrderByDayNumberAscSequenceOrderAsc(c.getBank().getId(), "BANK_PREP");
+        List<AssessmentAttempt> attempts = attemptRepo.findByCandidateIdOrderByAttemptNumberAsc(c.getId());
+        List<MockInterview> mocks = mockRepoListFor(c.getId());
+        List<GroomingSubmission> groomings = groomingRepo.findByCandidateIdOrderBySubmittedAtDesc(c.getId());
+        List<NismSubmission> nisms = nismRepo.findByCandidateIdOrderBySubmittedAtDesc(c.getId());
+        Certificate cert = certificateRepo.findByCandidateId(c.getId()).orElse(null);
+
+        Map<String, Object> res = new java.util.LinkedHashMap<>();
+        res.put("profile", c);
+        res.put("bankLessons", bankLessons);
+        res.put("assessmentAttempts", attempts);
+        res.put("mockInterviews", mocks);
+        res.put("groomingSubmissions", groomings);
+        res.put("nismSubmissions", nisms);
+        res.put("certificate", cert);
+        return res;
+    }
+
+    private List<MockInterview> mockRepoListFor(UUID candidateId) {
+        return mockInterviewRepo.findByCandidateIdOrderByCompletedAtDesc(candidateId);
     }
 
     @PostMapping("/candidates")

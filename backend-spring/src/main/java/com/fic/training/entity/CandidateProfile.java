@@ -34,6 +34,9 @@ public class CandidateProfile {
     @Column(name = "bank_prep_completed", nullable = false)
     private boolean bankPrepCompleted = false;
 
+    @Column(name = "completed_module_ids", columnDefinition = "TEXT")
+    private String completedModuleIds;
+
     @Column(name = "self_intro_script", columnDefinition = "TEXT")
     private String selfIntroScript;
 
@@ -58,6 +61,8 @@ public class CandidateProfile {
     public void setReadinessStatus(ReadinessStatus readinessStatus) { this.readinessStatus = readinessStatus; }
     public boolean isBankPrepCompleted() { return bankPrepCompleted; }
     public void setBankPrepCompleted(boolean bankPrepCompleted) { this.bankPrepCompleted = bankPrepCompleted; }
+    public String getCompletedModuleIds() { return completedModuleIds; }
+    public void setCompletedModuleIds(String completedModuleIds) { this.completedModuleIds = completedModuleIds; }
     public String getSelfIntroScript() { return selfIntroScript; }
     public void setSelfIntroScript(String selfIntroScript) { this.selfIntroScript = selfIntroScript; }
     public BigDecimal getOverallScore() { return overallScore; }

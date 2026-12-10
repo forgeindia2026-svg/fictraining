@@ -34,6 +34,9 @@ export interface CandidateRecord {
   nismScore?: number;
   overallScore?: number;
   certificateCode?: string;
+  bankPrepCompleted?: boolean;
+  completedModuleIds?: string[];
+  selfIntroScript?: string;
 }
 
 export interface GroomingReviewItem {

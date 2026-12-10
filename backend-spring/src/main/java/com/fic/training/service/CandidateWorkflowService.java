@@ -152,6 +152,29 @@ public class CandidateWorkflowService {
     }
 
     @Transactional
+    public CandidateProfile saveBankPrepProgress(String loginId, List<String> completedIds, boolean allDone) {
+        CandidateProfile c = getByLoginId(loginId);
+        if (completedIds == null || completedIds.isEmpty()) {
+            c.setCompletedModuleIds(null);
+        } else {
+            String joined = completedIds.stream()
+                    .filter(s -> s != null && !s.trim().isEmpty())
+                    .map(String::trim)
+                    .distinct()
+                    .reduce((a, b) -> a + "," + b)
+                    .orElse(null);
+            c.setCompletedModuleIds(joined);
+        }
+        if (allDone) {
+            c.setBankPrepCompleted(true);
+            if (c.getCurrentStage() == TrainingStage.BANK_PREP) {
+                c.setCurrentStage(TrainingStage.ASSESSMENT);
+            }
+        }
+        return candidateRepo.save(c);
+    }
+
+    @Transactional
     public AssessmentAttempt submitAssessment(String loginId, int correctAnswers, int totalQuestions) {
         CandidateProfile c = getByLoginId(loginId);
         if (!c.isBankPrepCompleted()) {

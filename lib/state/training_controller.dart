@@ -389,9 +389,16 @@ class TrainingController extends ChangeNotifier {
       _hydrateFromDashboard(data);
       try {
         final rawMods = await apiClient.fetchBankPrepModules();
-        final prepDone =
-            (data['profile'] as Map<String, dynamic>)['bankPrepCompleted'] ==
-            true;
+        final profileMap = data['profile'] as Map<String, dynamic>;
+        final prepDone = profileMap['bankPrepCompleted'] == true;
+        final serverCsv =
+            (profileMap['completedModuleIds'] ?? '').toString().trim();
+        if (serverCsv.isNotEmpty) {
+          for (final part in serverCsv.split(',')) {
+            final clean = part.trim();
+            if (clean.isNotEmpty) _completedModuleIds.add(clean);
+          }
+        }
         _serverBankPrepCompleted = prepDone;
         // Live Mode: ALWAYS use real DB rows (zero hardcoded mockup fallback)
         _bankPrepModules = rawMods.map((raw) {
@@ -962,9 +969,14 @@ class TrainingController extends ChangeNotifier {
     notifyListeners();
     if (_isLiveMode) {
       _persistActiveSession();
-    }
-    if (isBankPrepComplete) {
-      _syncAsync(() async => await apiClient.completeBankPrep());
+      final idsToSync = _completedModuleIds.toList();
+      final allDoneNow = isBankPrepComplete;
+      _syncAsync(() async {
+        await apiClient.saveBankPrepProgress(
+          completedModuleIds: idsToSync,
+          allCompleted: allDoneNow,
+        );
+      });
     }
   }
 

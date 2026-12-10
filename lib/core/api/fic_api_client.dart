@@ -144,6 +144,23 @@ class FicApiClient {
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> saveBankPrepProgress({
+    required List<String> completedModuleIds,
+    required bool allCompleted,
+  }) async {
+    final res = await _client
+        .post(
+          Uri.parse('$baseUrl/candidate/bank-prep/progress'),
+          headers: _headers(),
+          body: jsonEncode({
+            'completedModuleIds': completedModuleIds,
+            'allCompleted': allCompleted,
+          }),
+        )
+        .timeout(const Duration(seconds: 60));
+    return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
   Future<List<dynamic>> fetchModulesByCategory(String category) async {
     final res = await _client
         .get(

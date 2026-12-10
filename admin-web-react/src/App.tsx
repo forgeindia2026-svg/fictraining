@@ -255,6 +255,111 @@ function formatCandidateMobileLogin(loginId?: string, phone?: string): string {
   return cleanLogin || rawPhone || '—';
 }
 
+function computeCandidateCompletion(
+  c: CandidateRecord,
+  allContent: TrainingContentItem[]
+): {
+  percent: number;
+  doneLessons: number;
+  totalLessons: number;
+  completedStages: number;
+  stageLabel: string;
+} {
+  const bankLessons = allContent.filter(
+    (m) => m.category === 'BANK_PREP' && m.bankName === c.bankName
+  );
+  const totalLessons = bankLessons.length;
+  const doneSet = new Set(c.completedModuleIds ?? []);
+  const stageOrder: Record<CandidateRecord['currentStage'], number> = {
+    BANK_PREP: 0,
+    ASSESSMENT: 1,
+    SELF_INTRO: 2,
+    MOCK_INTERVIEW: 3,
+    GROOMING: 4,
+    NISM: 5,
+    COMPLETED: 7,
+  };
+  const stageLabels: Record<CandidateRecord['currentStage'], string> = {
+    BANK_PREP: 'Stage 1/7 • Lessons',
+    ASSESSMENT: 'Stage 2/7 • Assessment',
+    SELF_INTRO: 'Stage 3/7 • Self Intro',
+    MOCK_INTERVIEW: 'Stage 4/7 • AI Interview',
+    GROOMING: 'Stage 5/7 • Grooming',
+    NISM: 'Stage 6/7 • NISM Check',
+    COMPLETED: '7/7 • Completed',
+  };
+  const stageIdx = stageOrder[c.currentStage] ?? 0;
+  const prepFinished = Boolean(c.bankPrepCompleted) || stageIdx >= 1;
+  const doneLessons = prepFinished
+    ? totalLessons
+    : bankLessons.filter((m) => doneSet.has(m.id)).length;
+
+  const lessonFraction =
+    prepFinished
+      ? 1
+      : totalLessons > 0
+      ? Math.min(1, doneLessons / totalLessons)
+      : 0;
+
+  let pct = 0;
+  if (c.readinessStatus === 'INTERVIEW_READY' || c.currentStage === 'COMPLETED') {
+    pct = 100;
+  } else if (stageIdx === 0) {
+    // Stage 1 lessons account for the first 30% of overall journey so even 1 finished lesson shows real %!
+    pct = Math.round(lessonFraction * 30);
+  } else {
+    // Stage 1 done = 30%, remaining 5 stages add 14% each -> 100%
+    pct = Math.min(98, Math.round(30 + (stageIdx - 1) * 14));
+  }
+
+  return {
+    percent: pct,
+    doneLessons,
+    totalLessons,
+    completedStages: c.currentStage === 'COMPLETED' ? 7 : stageIdx,
+    stageLabel: stageLabels[c.currentStage] ?? c.currentStage,
+  };
+}
+
+interface CandidateDetailedProgressModalData {
+  candidate: CandidateRecord;
+  bankLessons: Array<{
+    id: string;
+    dayNumber: number;
+    dayTitle?: string;
+    title: string;
+    contentType: string;
+  }>;
+  assessmentAttempts: Array<{
+    attemptNumber: number;
+    correctAnswers: number;
+    totalQuestions: number;
+    scorePercent: number;
+    passed: boolean;
+    submittedAt?: string;
+  }>;
+  mockInterviews: Array<{
+    overallScore: number;
+    communicationScore: number;
+    domainScore: number;
+    confidenceScore: number;
+    passed: boolean;
+    recordingUrl?: string;
+    completedAt?: string;
+  }>;
+  groomingSubmissions: Array<{
+    reviewStatus: string;
+    score?: number;
+  }>;
+  nismSubmissions: Array<{
+    verificationStatus: string;
+    claimedScore?: number;
+    verifiedScore?: number;
+    certificateNo?: string;
+  }>;
+  certificateCode?: string;
+}
+
 const INITIAL_CONTENT: TrainingContentItem[] = [
   {
     id: 'mod-1',
@@ -345,6 +450,11 @@ export default function App() {
   const [mqBankFilter, setMqBankFilter] = useState('ALL');
   const [mqSearch, setMqSearch] = useState('');
   const [candSearch, setCandSearch] = useState('');
+  const [progressModal, setProgressModal] =
+    useState<CandidateDetailedProgressModalData | null>(null);
+  const [loadingProgressId, setLoadingProgressId] = useState<string | null>(
+    null
+  );
 
   // Onboarding Form State
   const [newBankId, setNewBankId] = useState(INITIAL_BANKS[0].id);
@@ -788,6 +898,83 @@ export default function App() {
     setNewCustomPassword('');
   }
 
+  async function handleOpenCandidateProgress(cand: CandidateRecord) {
+    setLoadingProgressId(cand.id);
+    try {
+      if (adminUser?.mode === 'LIVE' && adminUser.token) {
+        const res = await fetch(
+          `${API_BASE_URL}/admin/candidates/${encodeURIComponent(cand.id)}/progress`,
+          {
+            headers: { Authorization: `Bearer ${adminUser.token}` },
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            profile?: {
+              bankPrepCompleted?: boolean;
+              completedModuleIds?: string;
+              selfIntroScript?: string;
+            };
+            bankLessons?: CandidateDetailedProgressModalData['bankLessons'];
+            assessmentAttempts?: CandidateDetailedProgressModalData['assessmentAttempts'];
+            mockInterviews?: CandidateDetailedProgressModalData['mockInterviews'];
+            groomingSubmissions?: CandidateDetailedProgressModalData['groomingSubmissions'];
+            nismSubmissions?: CandidateDetailedProgressModalData['nismSubmissions'];
+            certificate?: { certificateCode?: string } | null;
+          };
+          const updatedCand: CandidateRecord = {
+            ...cand,
+            bankPrepCompleted:
+              data.profile?.bankPrepCompleted ?? cand.bankPrepCompleted,
+            completedModuleIds: data.profile?.completedModuleIds
+              ? data.profile.completedModuleIds
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : cand.completedModuleIds ?? [],
+            selfIntroScript:
+              data.profile?.selfIntroScript ?? cand.selfIntroScript,
+            certificateCode:
+              data.certificate?.certificateCode ?? cand.certificateCode,
+          };
+          setProgressModal({
+            candidate: updatedCand,
+            bankLessons: data.bankLessons ?? [],
+            assessmentAttempts: data.assessmentAttempts ?? [],
+            mockInterviews: data.mockInterviews ?? [],
+            groomingSubmissions: data.groomingSubmissions ?? [],
+            nismSubmissions: data.nismSubmissions ?? [],
+            certificateCode: data.certificate?.certificateCode,
+          });
+          return;
+        }
+      }
+      // Fallback using loaded Admin state
+      const fallbackLessons = contentItems
+        .filter(
+          (m) => m.category === 'BANK_PREP' && m.bankName === cand.bankName
+        )
+        .map((m) => ({
+          id: m.id,
+          dayNumber: m.dayNumber,
+          dayTitle: m.dayTitle,
+          title: m.title,
+          contentType: m.contentType,
+        }));
+      setProgressModal({
+        candidate: cand,
+        bankLessons: fallbackLessons,
+        assessmentAttempts: [],
+        mockInterviews: [],
+        groomingSubmissions: [],
+        nismSubmissions: [],
+        certificateCode: cand.certificateCode,
+      });
+    } finally {
+      setLoadingProgressId(null);
+    }
+  }
+
   async function handleUpdateCandidatePhone(cand: CandidateRecord) {
     const raw = window.prompt(
       `Enter 10-digit Mobile Number for ${cand.fullName} (this becomes their Login ID):`,
@@ -1026,6 +1213,9 @@ export default function App() {
           currentStage: CandidateRecord['currentStage'];
           readinessStatus: CandidateRecord['readinessStatus'];
           overallScore?: number;
+          bankPrepCompleted?: boolean;
+          completedModuleIds?: string;
+          selfIntroScript?: string;
         }>;
         setCandidates(
           liveCands.map((c) => ({
@@ -1039,6 +1229,14 @@ export default function App() {
             currentStage: c.currentStage,
             readinessStatus: c.readinessStatus,
             overallScore: c.overallScore,
+            bankPrepCompleted: Boolean(c.bankPrepCompleted),
+            completedModuleIds: c.completedModuleIds
+              ? c.completedModuleIds
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : [],
+            selfIntroScript: c.selfIntroScript,
           }))
         );
       }
@@ -2293,15 +2491,17 @@ export default function App() {
                     <th>Candidate</th>
                     <th>Mobile No (Login ID)</th>
                     <th>Bank Track</th>
-                    <th>Current Stage</th>
+                    <th>Completion Progress</th>
                     <th>Overall Score</th>
                     <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Details</th>
                   </tr>
                 </thead>
                 <tbody>
                   {candidates.map((c) => {
                     const mobileDisplay = formatCandidateMobileLogin(c.loginId, c.phone);
                     const needsPhoneSetup = !/^\d{10}$/.test(mobileDisplay);
+                    const prog = computeCandidateCompletion(c, contentItems);
                     return (
                     <tr key={c.id}>
                       <td style={{ fontWeight: 600 }}>{c.fullName}</td>
@@ -2326,7 +2526,43 @@ export default function App() {
                         )}
                       </td>
                       <td>{c.bankName}</td>
-                      <td>{c.currentStage}</td>
+                      <td style={{ minWidth: 195 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            marginBottom: 4,
+                          }}
+                        >
+                          <span style={{ color: '#0f172a' }}>{prog.stageLabel}</span>
+                          <span style={{ color: '#1d4ed8' }}>{prog.percent}%</span>
+                        </div>
+                        <div
+                          style={{
+                            height: 7,
+                            borderRadius: 999,
+                            background: '#e2e8f0',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: `${prog.percent}%`,
+                              height: '100%',
+                              borderRadius: 999,
+                              background:
+                                prog.percent >= 100
+                                  ? '#10b981'
+                                  : 'linear-gradient(90deg, #1d4ed8, #38bdf8)',
+                            }}
+                          />
+                        </div>
+                        <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>
+                          Lessons: {prog.doneLessons} / {prog.totalLessons} completed
+                        </div>
+                      </td>
                       <td>
                         {c.overallScore != null ? `${c.overallScore}%` : '—'}
                       </td>
@@ -2342,6 +2578,23 @@ export default function App() {
                             ? 'INTERVIEW READY'
                             : 'IN TRAINING'}
                         </span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            color: '#1d4ed8',
+                            borderColor: '#bfdbfe',
+                          }}
+                          disabled={loadingProgressId === c.id}
+                          onClick={() => void handleOpenCandidateProgress(c)}
+                        >
+                          {loadingProgressId === c.id ? 'Loading...' : 'View Progress'}
+                        </button>
                       </td>
                     </tr>
                   );
@@ -2461,7 +2714,7 @@ export default function App() {
                     <th>Name</th>
                     <th>Phone / Login ID</th>
                     <th>Bank</th>
-                    <th>Stage</th>
+                    <th>Progress</th>
                     <th>Overall</th>
                     <th>Certificate</th>
                     <th style={{ textAlign: 'right' }}>Actions</th>
@@ -2499,7 +2752,61 @@ export default function App() {
                         })()}
                       </td>
                       <td>{c.bankName}</td>
-                      <td>{c.currentStage}</td>
+                      <td style={{ minWidth: 185 }}>
+                        {(() => {
+                          const prog = computeCandidateCompletion(
+                            c,
+                            contentItems
+                          );
+                          return (
+                            <div>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  marginBottom: 3,
+                                }}
+                              >
+                                <span>{prog.stageLabel}</span>
+                                <span style={{ color: '#1d4ed8' }}>
+                                  {prog.percent}%
+                                </span>
+                              </div>
+                              <div
+                                style={{
+                                  height: 6,
+                                  borderRadius: 999,
+                                  background: '#e2e8f0',
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    width: `${prog.percent}%`,
+                                    height: '100%',
+                                    borderRadius: 999,
+                                    background:
+                                      prog.percent >= 100
+                                        ? '#10b981'
+                                        : '#2563eb',
+                                  }}
+                                />
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: 11,
+                                  color: '#64748b',
+                                  marginTop: 2,
+                                }}
+                              >
+                                {prog.doneLessons}/{prog.totalLessons} Lessons Done
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td>
                         {c.overallScore != null ? `${c.overallScore}%` : '—'}
                       </td>
@@ -2518,6 +2825,21 @@ export default function App() {
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{
+                              padding: '4px 10px',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              color: '#059669',
+                              borderColor: '#a7f3d0',
+                            }}
+                            disabled={loadingProgressId === c.id}
+                            onClick={() => void handleOpenCandidateProgress(c)}
+                          >
+                            {loadingProgressId === c.id ? '...' : 'View Progress'}
+                          </button>
                           <button
                             type="button"
                             className="btn btn-outline"
@@ -4631,6 +4953,328 @@ export default function App() {
           </>
         )}
         </div>
+
+        {/* Candidate Detailed Progress Report Modal */}
+        {progressModal && (
+          <div
+            onClick={() => setProgressModal(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(15, 23, 42, 0.62)',
+              zIndex: 9999,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 18,
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: 700,
+                maxHeight: '88vh',
+                overflowY: 'auto',
+                background: '#ffffff',
+                borderRadius: 20,
+                padding: '24px 24px',
+                boxShadow: '0 24px 60px rgba(15,23,42,0.28)',
+              }}
+            >
+              {(() => {
+                const cand = progressModal.candidate;
+                const prog = computeCandidateCompletion(cand, contentItems);
+                const doneIds = new Set(cand.completedModuleIds ?? []);
+                const allLessonsDone =
+                  Boolean(cand.bankPrepCompleted) ||
+                  cand.currentStage !== 'BANK_PREP';
+                const bestAttempt = progressModal.assessmentAttempts.reduce<
+                  CandidateDetailedProgressModalData['assessmentAttempts'][number] | null
+                >(
+                  (best, a) =>
+                    !best || a.scorePercent > best.scorePercent ? a : best,
+                  null
+                );
+                const latestMock = progressModal.mockInterviews[0];
+                const latestGroom = progressModal.groomingSubmissions[0];
+                const latestNism = progressModal.nismSubmissions[0];
+
+                return (
+                  <>
+                    <div
+                      className="row"
+                      style={{
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        marginBottom: 16,
+                      }}
+                    >
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
+                          {cand.fullName} — Training Progress Report
+                        </h3>
+                        <div style={{ fontSize: 13, color: '#64748b', marginTop: 3 }}>
+                          Mobile Login:{' '}
+                          <strong>
+                            {formatCandidateMobileLogin(cand.loginId, cand.phone)}
+                          </strong>{' '}
+                          • {cand.bankName}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{ padding: '6px 12px' }}
+                        onClick={() => setProgressModal(null)}
+                      >
+                        Close ✕
+                      </button>
+                    </div>
+
+                    {/* Overall Completion Banner */}
+                    <div
+                      style={{
+                        padding: 16,
+                        borderRadius: 14,
+                        background:
+                          'linear-gradient(135deg, #0b193d 0%, #1d4ed8 100%)',
+                        color: '#ffffff',
+                        marginBottom: 18,
+                      }}
+                    >
+                      <div
+                        className="row"
+                        style={{ justifyContent: 'space-between', marginBottom: 8 }}
+                      >
+                        <span style={{ fontWeight: 700, fontSize: 14 }}>
+                          {prog.stageLabel}
+                        </span>
+                        <span style={{ fontWeight: 800, fontSize: 18 }}>
+                          {prog.percent}% Complete
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          height: 9,
+                          borderRadius: 999,
+                          background: 'rgba(255,255,255,0.2)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${prog.percent}%`,
+                            height: '100%',
+                            background: '#38bdf8',
+                            borderRadius: 999,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Stage 1 Lesson-by-Lesson Checklist */}
+                    <div style={{ marginBottom: 18 }}>
+                      <div
+                        style={{
+                          fontWeight: 800,
+                          fontSize: 14,
+                          color: '#0f172a',
+                          marginBottom: 8,
+                        }}
+                      >
+                        1. Course Videos &amp; PDFs ({prog.doneLessons} /{' '}
+                        {progressModal.bankLessons.length} Completed)
+                      </div>
+                      {progressModal.bankLessons.length === 0 ? (
+                        <div style={{ fontSize: 13, color: '#64748b' }}>
+                          No lessons uploaded for {cand.bankName} yet.
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gap: 8,
+                          }}
+                        >
+                          {progressModal.bankLessons.map((les, idx) => {
+                            const isDone = allLessonsDone || doneIds.has(les.id);
+                            return (
+                              <div
+                                key={les.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  padding: '10px 12px',
+                                  borderRadius: 10,
+                                  border: `1px solid ${
+                                    isDone ? '#bbf7d0' : '#e2e8f0'
+                                  }`,
+                                  background: isDone ? '#f0fdf4' : '#f8fafc',
+                                }}
+                              >
+                                <div style={{ fontSize: 13, fontWeight: 600 }}>
+                                  Lesson {idx + 1} (Day {les.dayNumber}
+                                  {les.dayTitle ? ` • ${les.dayTitle}` : ''}):{' '}
+                                  <strong>{les.title}</strong>
+                                </div>
+                                <span
+                                  className={`pill ${
+                                    isDone ? 'pill-ready' : 'pill-pending'
+                                  }`}
+                                >
+                                  {isDone ? '✓ Completed' : 'Pending'}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Stages 2 to 7 Summary Grid */}
+                    <div
+                      style={{
+                        fontWeight: 800,
+                        fontSize: 14,
+                        color: '#0f172a',
+                        marginBottom: 8,
+                      }}
+                    >
+                      2. Stage-by-Stage Milestones
+                    </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns:
+                          'repeat(auto-fit, minmax(260px, 1fr))',
+                        gap: 10,
+                      }}
+                    >
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: '1px solid #e2e8f0',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                          Stage 2 • Bank Assessment
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>
+                          {bestAttempt
+                            ? `${bestAttempt.scorePercent}% (${
+                                bestAttempt.passed ? 'Passed' : 'Failed'
+                              } • ${progressModal.assessmentAttempts.length} attempts)`
+                            : 'Not Attempted Yet'}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: '1px solid #e2e8f0',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                          Stage 3 • Self Introduction
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>
+                          {cand.selfIntroScript
+                            ? '✓ Submitted'
+                            : 'Pending'}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: '1px solid #e2e8f0',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                          Stage 4 • AI Mock Interview
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>
+                          {latestMock
+                            ? `${latestMock.overallScore}% (${
+                                latestMock.passed ? 'Passed' : 'Needs Retry'
+                              })`
+                            : 'Not Taken Yet'}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: '1px solid #e2e8f0',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                          Stage 5 • Grooming Video
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>
+                          {latestGroom
+                            ? `${latestGroom.reviewStatus}${
+                                latestGroom.score != null
+                                  ? ` (${latestGroom.score}%)`
+                                  : ''
+                              }`
+                            : 'Not Submitted'}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: '1px solid #e2e8f0',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                          Stage 6 • NISM Verification
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>
+                          {latestNism
+                            ? `${latestNism.verificationStatus}${
+                                latestNism.verifiedScore != null
+                                  ? ` (${latestNism.verifiedScore}%)`
+                                  : ''
+                              }`
+                            : 'Not Submitted'}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: '1px solid #e2e8f0',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                          Stage 7 • FIC Readiness Certificate
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>
+                          {progressModal.certificateCode ||
+                          cand.readinessStatus === 'INTERVIEW_READY'
+                            ? `✓ Issued (${
+                                progressModal.certificateCode ?? 'Ready'
+                              })`
+                            : 'Locked (Complete Stages 1–6)'}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );
