@@ -244,6 +244,17 @@ interface TrainingContentItem {
   demoQuestions?: DemoQuestionDraft[];
 }
 
+function formatCandidateMobileLogin(loginId?: string, phone?: string): string {
+  const cleanLogin = (loginId ?? '').trim();
+  if (/^\d{10}$/.test(cleanLogin)) return cleanLogin;
+  const rawPhone = (phone ?? '').trim();
+  let digits = rawPhone.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  if (digits.length === 10 && digits !== '9000000000') return digits;
+  return cleanLogin || rawPhone || '—';
+}
+
 const INITIAL_CONTENT: TrainingContentItem[] = [
   {
     id: 'mod-1',
@@ -1036,7 +1047,7 @@ export default function App() {
           id: string;
           candidate: {
             id: string;
-            user: { fullName: string; loginId: string };
+            user: { fullName: string; loginId: string; phone?: string };
             bank: { name: string };
           };
           videoS3Key: string;
@@ -1050,7 +1061,10 @@ export default function App() {
             id: g.id,
             candidateId: g.candidate?.id ?? '',
             candidateName: g.candidate?.user?.fullName ?? '',
-            loginId: g.candidate?.user?.loginId ?? '',
+            loginId: formatCandidateMobileLogin(
+              g.candidate?.user?.loginId,
+              g.candidate?.user?.phone
+            ),
             bankName: g.candidate?.bank?.name ?? '',
             videoS3Key: g.videoS3Key,
             status: g.reviewStatus,
@@ -1065,7 +1079,7 @@ export default function App() {
           id: string;
           candidate: {
             id: string;
-            user: { fullName: string; loginId: string };
+            user: { fullName: string; loginId: string; phone?: string };
             bank: { name: string };
           };
           screenshotS3Key: string;
@@ -1081,7 +1095,10 @@ export default function App() {
             id: n.id,
             candidateId: n.candidate?.id ?? '',
             candidateName: n.candidate?.user?.fullName ?? '',
-            loginId: n.candidate?.user?.loginId ?? '',
+            loginId: formatCandidateMobileLogin(
+              n.candidate?.user?.loginId,
+              n.candidate?.user?.phone
+            ),
             bankName: n.candidate?.bank?.name ?? '',
             screenshotS3Key: n.screenshotS3Key,
             certificateNo: n.certificateNo ?? '',
@@ -1098,7 +1115,7 @@ export default function App() {
         const liveMocks = (await mocksRes.json()) as Array<{
           id: string;
           candidate?: {
-            user?: { fullName?: string; loginId?: string };
+            user?: { fullName?: string; loginId?: string; phone?: string };
             bank?: { name?: string };
           };
           evaluationMode?: string;
@@ -1115,7 +1132,10 @@ export default function App() {
           liveMocks.map((m) => ({
             id: m.id,
             candidateName: m.candidate?.user?.fullName ?? 'Candidate',
-            loginId: m.candidate?.user?.loginId ?? '',
+            loginId: formatCandidateMobileLogin(
+              m.candidate?.user?.loginId,
+              m.candidate?.user?.phone
+            ),
             bankName: m.candidate?.bank?.name ?? 'HDFC Bank',
             evaluationMode: m.evaluationMode ?? 'OLLAMA',
             communicationScore: Number(m.communicationScore ?? 0),
@@ -2271,7 +2291,7 @@ export default function App() {
                 <thead>
                   <tr>
                     <th>Candidate</th>
-                    <th>Login ID</th>
+                    <th>Mobile No (Login ID)</th>
                     <th>Bank Track</th>
                     <th>Current Stage</th>
                     <th>Overall Score</th>
@@ -2279,10 +2299,32 @@ export default function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {candidates.map((c) => (
+                  {candidates.map((c) => {
+                    const mobileDisplay = formatCandidateMobileLogin(c.loginId, c.phone);
+                    const needsPhoneSetup = !/^\d{10}$/.test(mobileDisplay);
+                    return (
                     <tr key={c.id}>
                       <td style={{ fontWeight: 600 }}>{c.fullName}</td>
-                      <td>{c.loginId}</td>
+                      <td>
+                        {needsPhoneSetup ? (
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{
+                              padding: '3px 9px',
+                              fontSize: 11.5,
+                              color: '#1d4ed8',
+                              borderColor: '#93c5fd',
+                              fontWeight: 700,
+                            }}
+                            onClick={() => void handleUpdateCandidatePhone(c)}
+                          >
+                            + Set Mobile No
+                          </button>
+                        ) : (
+                          <span style={{ fontWeight: 600 }}>{mobileDisplay}</span>
+                        )}
+                      </td>
                       <td>{c.bankName}</td>
                       <td>{c.currentStage}</td>
                       <td>
@@ -2302,7 +2344,8 @@ export default function App() {
                         </span>
                       </td>
                     </tr>
-                  ))}
+                  );
+                  })}
                 </tbody>
               </table>
               </div>
@@ -2440,14 +2483,20 @@ export default function App() {
                     <tr key={c.id}>
                       <td style={{ fontWeight: 600 }}>{c.fullName}</td>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{c.phone || c.loginId}</div>
-                        {c.phone &&
-                          c.phone.replace(/\D/g, '') !==
-                            c.loginId.replace(/\D/g, '') && (
-                            <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                              ID: {c.loginId}
-                            </div>
-                          )}
+                        {(() => {
+                          const mobileDisplay = formatCandidateMobileLogin(
+                            c.loginId,
+                            c.phone
+                          );
+                          const isTenDigit = /^\d{10}$/.test(mobileDisplay);
+                          return isTenDigit ? (
+                            <div style={{ fontWeight: 600 }}>{mobileDisplay}</div>
+                          ) : (
+                            <span style={{ fontSize: 12, color: '#dc2626', fontWeight: 600 }}>
+                              Mobile Not Set
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td>{c.bankName}</td>
                       <td>{c.currentStage}</td>
