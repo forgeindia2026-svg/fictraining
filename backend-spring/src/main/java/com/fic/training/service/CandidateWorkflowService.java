@@ -61,14 +61,25 @@ public class CandidateWorkflowService {
             String email,
             String phone,
             UUID bankId) {
-        if (userRepo.existsByLoginId(loginId)) {
-            throw new IllegalArgumentException("Login ID already exists: " + loginId);
+        String normalizedLoginId = loginId.trim().toUpperCase();
+        if (userRepo.existsByLoginId(normalizedLoginId)) {
+            throw new IllegalArgumentException("Phone Number / Login ID already registered: " + normalizedLoginId);
+        }
+        String phoneDigits = normalizePhoneDigits(phone);
+        if (phoneDigits.length() >= 10) {
+            for (User existing : userRepo.findAll()) {
+                if (existing.getPhone() != null
+                        && phoneDigits.equals(normalizePhoneDigits(existing.getPhone()))) {
+                    throw new IllegalArgumentException(
+                            "A candidate with phone number " + phoneDigits + " is already registered.");
+                }
+            }
         }
         Bank bank = bankRepo.findById(bankId)
                 .orElseThrow(() -> new IllegalArgumentException("Bank not found: " + bankId));
 
         User user = new User();
-        user.setLoginId(loginId.trim().toUpperCase());
+        user.setLoginId(normalizedLoginId);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
         user.setFullName(fullName);
         user.setEmail(email);
@@ -82,6 +93,18 @@ public class CandidateWorkflowService {
         profile.setCurrentStage(TrainingStage.BANK_PREP);
         profile.setReadinessStatus(ReadinessStatus.IN_PROGRESS);
         return candidateRepo.save(profile);
+    }
+
+    private static String normalizePhoneDigits(String val) {
+        if (val == null) return "";
+        String onlyDigits = val.replaceAll("\\D", "");
+        if (onlyDigits.length() == 12 && onlyDigits.startsWith("91")) {
+            return onlyDigits.substring(2);
+        }
+        if (onlyDigits.length() == 11 && onlyDigits.startsWith("0")) {
+            return onlyDigits.substring(1);
+        }
+        return onlyDigits;
     }
 
     public CandidateProfile getByLoginId(String loginId) {

@@ -300,7 +300,7 @@ class TrainingController extends ChangeNotifier {
     final cleanId = loginId.trim().toUpperCase();
     final cleanPwd = password.trim();
     if (cleanId.isEmpty || cleanPwd.isEmpty) {
-      return 'Please enter your Admin-issued Login ID and Password.';
+      return 'Please enter your registered Mobile Number and Password.';
     }
     if (cleanPwd.length < 4) {
       return 'Password must be at least 4 characters.';
@@ -330,7 +330,7 @@ class TrainingController extends ChangeNotifier {
     final cleanId = loginId.trim().toUpperCase();
     final cleanPwd = password.trim();
     if (cleanId.isEmpty || cleanPwd.isEmpty) {
-      return 'Please enter your Admin-issued Login ID and Password.';
+      return 'Please enter your registered Mobile Number and Password.';
     }
     if (customBaseUrl != null && customBaseUrl.trim().isNotEmpty) {
       apiClient.setBaseUrl(customBaseUrl);
@@ -367,7 +367,7 @@ class TrainingController extends ChangeNotifier {
       apiClient.clearSession();
       _isLiveMode = false;
       if (e.statusCode == 401 || e.statusCode == 403) {
-        return 'Invalid Candidate ID or Password. Please verify the password created in FIC Admin Portal.';
+        return 'Invalid Mobile Number or Password. Please verify the credentials created in FIC Admin Portal.';
       }
       return 'Server error (${e.statusCode ?? 'API'}): ${e.message}';
     } catch (e) {

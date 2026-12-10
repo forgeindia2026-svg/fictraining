@@ -38,7 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
         lower.contains('403') ||
         lower.contains('invalid') ||
         lower.contains('bad credentials')) {
-      return 'Invalid Candidate ID or Password. Please check the credentials provided by your FIC coordinator.';
+      return 'Invalid Mobile Number or Password. Please verify the phone number and password registered by your FIC coordinator.';
     }
     if (lower.contains('could not connect') ||
         lower.contains('socketexception') ||
@@ -221,7 +221,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: 5),
                               const Text(
-                                'Sign in with the credentials issued by your training coordinator.',
+                                'Sign in with your registered mobile number and password.',
                                 style: TextStyle(
                                   fontSize: 13,
                                   height: 1.4,
@@ -230,7 +230,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: 20),
                               const Text(
-                                'Candidate Login ID',
+                                'Mobile Number',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
@@ -240,12 +240,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 7),
                               TextField(
                                 controller: _loginIdController,
-                                textCapitalization:
-                                    TextCapitalization.characters,
+                                keyboardType: TextInputType.text,
                                 textInputAction: TextInputAction.next,
-                                autofillHints: const [AutofillHints.username],
+                                autofillHints: const [
+                                  AutofillHints.telephoneNumber,
+                                  AutofillHints.username,
+                                ],
                                 decoration: InputDecoration(
-                                  hintText: 'e.g. FIC-HDFC-2026-01',
+                                  hintText: 'Enter 10-digit mobile number',
                                   hintStyle: TextStyle(
                                     color: AppColors.textSecondary.withValues(
                                       alpha: 0.65,
@@ -253,7 +255,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     fontSize: 14,
                                   ),
                                   prefixIcon: const Icon(
-                                    Icons.badge_outlined,
+                                    Icons.phone_iphone_rounded,
                                     size: 20,
                                   ),
                                 ),

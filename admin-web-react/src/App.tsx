@@ -682,14 +682,23 @@ export default function App() {
   async function handleOnboardCandidate(e: React.FormEvent) {
     e.preventDefault();
     if (!newName.trim() || isOnboarding) return;
-    const bank = banks.find((b) => b.id === newBankId) ?? banks[0];
-    const usedIds = new Set(candidates.map((c) => c.loginId.toUpperCase()));
-    let seqNum = candidates.length + 1;
-    let createdLoginId = `FIC-${bank.code}-2026-${String(seqNum).padStart(2, '0')}`;
-    while (usedIds.has(createdLoginId.toUpperCase())) {
-      seqNum += 1;
-      createdLoginId = `FIC-${bank.code}-2026-${String(seqNum).padStart(2, '0')}`;
+
+    // Extract normalized 10-digit mobile number to use directly as Candidate Login ID
+    let phoneDigits = newPhone.replace(/\D/g, '');
+    if (phoneDigits.length === 12 && phoneDigits.startsWith('91')) {
+      phoneDigits = phoneDigits.slice(2);
+    } else if (phoneDigits.length === 11 && phoneDigits.startsWith('0')) {
+      phoneDigits = phoneDigits.slice(1);
     }
+    if (phoneDigits.length < 10) {
+      setGeneratedCreds(
+        'Please enter a valid 10-digit Mobile Number — candidates sign in using their Phone Number.'
+      );
+      return;
+    }
+
+    const bank = banks.find((b) => b.id === newBankId) ?? banks[0];
+    const createdLoginId = phoneDigits;
     const tempPassword =
       newCustomPassword.trim() ||
       `${bank.code.toLowerCase()}@${Math.floor(100 + Math.random() * 900)}`;
@@ -708,8 +717,8 @@ export default function App() {
             loginId: createdLoginId,
             password: tempPassword,
             fullName: newName.trim(),
-            email: newEmail.trim() || `${createdLoginId.toLowerCase()}@fictraining.in`,
-            phone: newPhone.trim() || '+91 90000 00000',
+            email: newEmail.trim() || `${createdLoginId}@fictraining.in`,
+            phone: phoneDigits,
             bankId: bank.id,
           }),
         });
@@ -724,8 +733,8 @@ export default function App() {
             id: saved.id ?? `cand-${Date.now()}`,
             loginId: createdLoginId,
             fullName: newName.trim(),
-            email: newEmail.trim() || `${createdLoginId.toLowerCase()}@fictraining.in`,
-            phone: newPhone.trim() || '+91 90000 00000',
+            email: newEmail.trim() || `${createdLoginId}@fictraining.in`,
+            phone: phoneDigits,
             bankId: bank.id,
             bankName: bank.name,
             currentStage: 'BANK_PREP',
@@ -734,7 +743,7 @@ export default function App() {
           ...prev,
         ]);
         setGeneratedCreds(
-          `Saved to Live DB: ${newName.trim()} (${bank.name}) — Login ID: ${createdLoginId} | Password: ${tempPassword}`
+          `Saved to Live DB: ${newName.trim()} (${bank.name}) — Login Phone No: ${createdLoginId} | Password: ${tempPassword}`
         );
         void loadLiveBanksAndModules(adminUser.token);
       } catch (err) {
@@ -751,7 +760,7 @@ export default function App() {
         loginId: createdLoginId,
         fullName: newName.trim(),
         email: newEmail.trim() || 'candidate@fictraining.in',
-        phone: newPhone.trim() || '+91 90000 00000',
+        phone: phoneDigits,
         bankId: bank.id,
         bankName: bank.name,
         currentStage: 'BANK_PREP',
@@ -759,7 +768,7 @@ export default function App() {
       };
       setCandidates((prev) => [created, ...prev]);
       setGeneratedCreds(
-        `Created ${created.fullName} (${bank.name}) — Login ID: ${createdLoginId} | Password: ${tempPassword}`
+        `Created ${created.fullName} (${bank.name}) — Login Phone No: ${createdLoginId} | Password: ${tempPassword}`
       );
     }
     setNewName('');
@@ -2140,8 +2149,7 @@ export default function App() {
               <div>
                 <h2>Candidate Onboarding &amp; Directory</h2>
                 <p>
-                  Select a target bank (e.g. HDFC Bank) and generate candidate
-                  Login ID &amp; Password.
+                  Select a target bank (e.g. HDFC Bank), enter the candidate&apos;s Mobile Number (used as Login ID) &amp; Password.
                 </p>
               </div>
             </div>
@@ -2170,15 +2178,17 @@ export default function App() {
                   />
                   <input
                     className="input"
-                    placeholder="Email Address"
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
+                    type="tel"
+                    placeholder="Mobile Number (Login ID) * e.g. 9876543210"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    required
                   />
                   <input
                     className="input"
-                    placeholder="Phone Number"
-                    value={newPhone}
-                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="Email Address (Optional)"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
                   />
                   <input
                     className="input"
@@ -2196,7 +2206,7 @@ export default function App() {
                     <Plus size={16} />{' '}
                     {isOnboarding
                       ? 'Saving to Live DB...'
-                      : 'Create Login ID & Onboard'}
+                      : 'Create Candidate Account'}
                   </button>
                 </div>
               </form>
@@ -2239,7 +2249,7 @@ export default function App() {
                 <thead>
                   <tr>
                     <th>Name</th>
-                    <th>Login ID</th>
+                    <th>Phone / Login ID</th>
                     <th>Bank</th>
                     <th>Stage</th>
                     <th>Overall</th>
@@ -2255,13 +2265,23 @@ export default function App() {
                       return (
                         c.fullName.toLowerCase().includes(q) ||
                         c.loginId.toLowerCase().includes(q) ||
+                        c.phone.toLowerCase().includes(q) ||
                         c.bankName.toLowerCase().includes(q)
                       );
                     })
                     .map((c) => (
                     <tr key={c.id}>
                       <td style={{ fontWeight: 600 }}>{c.fullName}</td>
-                      <td>{c.loginId}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{c.phone || c.loginId}</div>
+                        {c.phone &&
+                          c.phone.replace(/\D/g, '') !==
+                            c.loginId.replace(/\D/g, '') && (
+                            <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                              ID: {c.loginId}
+                            </div>
+                          )}
+                      </td>
                       <td>{c.bankName}</td>
                       <td>{c.currentStage}</td>
                       <td>
