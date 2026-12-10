@@ -44,18 +44,19 @@ class _LibraryHubTabState extends State<LibraryHubTab> {
   Widget build(BuildContext context) {
     final bankName = controller.candidate?.bank.name ?? 'HDFC Bank';
     final allLessons = controller.bankPrepModules;
+    final visibleLessons = controller.unlockedBankPrepModules;
     final completedCount = allLessons.where((m) => m.isCompleted).length;
     final totalCount = allLessons.length;
     final progress = totalCount == 0 ? 0.0 : completedCount / totalCount;
 
     final distinctDays =
-        allLessons.map((m) => m.dayNumber).toSet().toList()..sort();
+        visibleLessons.map((m) => m.dayNumber).toSet().toList()..sort();
     if (_selectedDay != null && !distinctDays.contains(_selectedDay)) {
       _selectedDay = null;
     }
 
     String dayChipLabel(int dayNum) {
-      for (final m in allLessons) {
+      for (final m in visibleLessons) {
         final dt = (m.dayTitle ?? '').trim();
         if (m.dayNumber == dayNum && dt.isNotEmpty) {
           return 'Day $dayNum • $dt';
@@ -66,8 +67,8 @@ class _LibraryHubTabState extends State<LibraryHubTab> {
 
     final q = _searchQuery.trim().toLowerCase();
     final filteredLessons = <({StudyModule module, int globalIndex})>[];
-    for (var i = 0; i < allLessons.length; i++) {
-      final m = allLessons[i];
+    for (var i = 0; i < visibleLessons.length; i++) {
+      final m = visibleLessons[i];
       if (_selectedDay != null && m.dayNumber != _selectedDay) continue;
       if (q.isNotEmpty) {
         final haystack =
@@ -244,7 +245,7 @@ class _LibraryHubTabState extends State<LibraryHubTab> {
             child: Row(
               children: [
                 _FilterPill(
-                  label: 'All Lessons (${allLessons.length})',
+                  label: 'Unlocked (${visibleLessons.length})',
                   selected: _selectedDay == null,
                   onTap: () => setState(() => _selectedDay = null),
                 ),

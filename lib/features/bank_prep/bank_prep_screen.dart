@@ -35,7 +35,8 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
     final idx = widget.initialModuleIndex;
     if (idx != null &&
         idx >= 0 &&
-        idx < widget.controller.bankPrepModules.length) {
+        idx < widget.controller.bankPrepModules.length &&
+        widget.controller.isBankPrepLessonUnlocked(idx)) {
       _selectedDay = widget.controller.bankPrepModules[idx].dayNumber;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _openedInitialModule) return;
@@ -49,6 +50,9 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
           ),
         );
       });
+    } else if (widget.controller.unlockedBankPrepModules.isNotEmpty) {
+      // Default to the day of the candidate's current active lesson
+      _selectedDay = widget.controller.unlockedBankPrepModules.last.dayNumber;
     }
   }
 
@@ -59,13 +63,14 @@ class _BankPrepScreenState extends State<BankPrepScreen> {
       builder: (context, _) {
         final bank = widget.controller.candidate!.bank;
         final allModules = widget.controller.bankPrepModules;
+        final unlockedModules = widget.controller.unlockedBankPrepModules;
         final distinctDays =
-            allModules.map((m) => m.dayNumber).toSet().toList()..sort();
+            unlockedModules.map((m) => m.dayNumber).toSet().toList()..sort();
         final activeDay = distinctDays.contains(_selectedDay)
             ? _selectedDay
-            : (distinctDays.isNotEmpty ? distinctDays.first : 1);
+            : (distinctDays.isNotEmpty ? distinctDays.last : 1);
         final dayModules =
-            allModules.where((m) => m.dayNumber == activeDay).toList();
+            unlockedModules.where((m) => m.dayNumber == activeDay).toList();
 
         String dayLabelFor(int dayNum) {
           for (final m in allModules) {

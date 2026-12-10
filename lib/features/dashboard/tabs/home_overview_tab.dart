@@ -28,9 +28,10 @@ class HomeOverviewTab extends StatelessWidget {
         controller.readinessStatus == ReadinessStatus.interviewReady;
     final nextStage = _nextActiveStage();
 
-    final allModules = [
-      ...controller.bankPrepModules.map(
-        (m) => _LessonItem(
+    final visibleModules = [
+      ...List.generate(controller.unlockedBankPrepModules.length, (i) {
+        final m = controller.unlockedBankPrepModules[i];
+        return _LessonItem(
           module: m,
           badge: m.dayTitle != null && m.dayTitle!.trim().isNotEmpty
               ? 'DAY ${m.dayNumber} • ${m.dayTitle!.trim().toUpperCase()}'
@@ -38,8 +39,9 @@ class HomeOverviewTab extends StatelessWidget {
           accent: const Color(0xFF2563EB),
           icon: Icons.account_balance_rounded,
           stage: TrainingStage.bankPrep,
-        ),
-      ),
+          moduleIndex: i,
+        );
+      }),
       if (controller.isStageUnlocked(TrainingStage.selfIntro))
         ...controller.selfIntroGuides.map(
           (m) => _LessonItem(
@@ -62,10 +64,23 @@ class HomeOverviewTab extends StatelessWidget {
         ),
     ];
 
-    final completedLessons = allModules
-        .where((x) => x.module.isCompleted)
-        .length;
-    final totalLessons = allModules.length;
+    final completedLessons = controller.bankPrepModules
+            .where((m) => m.isCompleted)
+            .length +
+        (controller.isStageUnlocked(TrainingStage.selfIntro) &&
+                controller.isSelfIntroComplete
+            ? controller.selfIntroGuides.length
+            : 0) +
+        (controller.isStageUnlocked(TrainingStage.nism)
+            ? controller.nismModules.where((m) => m.isCompleted).length
+            : 0);
+    final totalLessons = controller.bankPrepModules.length +
+        (controller.isStageUnlocked(TrainingStage.selfIntro)
+            ? controller.selfIntroGuides.length
+            : 0) +
+        (controller.isStageUnlocked(TrainingStage.nism)
+            ? controller.nismModules.length
+            : 0);
     final qaCount = controller.interviewPrepQuestions.length;
 
     return ListView(
@@ -402,15 +417,29 @@ class HomeOverviewTab extends StatelessWidget {
           height: 278,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            itemCount: allModules.length,
+            itemCount: visibleModules.length,
             separatorBuilder: (_, _) => const SizedBox(width: 12),
             itemBuilder: (context, idx) {
-              final item = allModules[idx];
+              final item = visibleModules[idx];
               return _LessonCarouselCard(
                 item: item,
                 index: idx + 1,
                 isLiveMode: controller.isLiveMode,
-                onTap: () => _openStage(context, item.stage),
+                onTap: () {
+                  if (item.stage == TrainingStage.bankPrep &&
+                      item.moduleIndex != null) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => BankPrepScreen(
+                          controller: controller,
+                          initialModuleIndex: item.moduleIndex,
+                        ),
+                      ),
+                    );
+                  } else {
+                    _openStage(context, item.stage);
+                  }
+                },
               );
             },
           ),
@@ -543,6 +572,7 @@ class _LessonItem {
     required this.accent,
     required this.icon,
     required this.stage,
+    this.moduleIndex,
   });
 
   final StudyModule module;
@@ -550,6 +580,7 @@ class _LessonItem {
   final Color accent;
   final IconData icon;
   final TrainingStage stage;
+  final int? moduleIndex;
 }
 
 class _SectionHeader extends StatelessWidget {

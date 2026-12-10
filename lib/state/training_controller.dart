@@ -41,6 +41,32 @@ class TrainingController extends ChangeNotifier {
   // Stage 1: Day 1-2 Bank Preparation Modules
   List<StudyModule> _bankPrepModules = _initialBankPrepModules();
   List<StudyModule> get bankPrepModules => List.unmodifiable(_bankPrepModules);
+  final Set<String> _completedModuleIds = <String>{};
+
+  /// Sequential Lesson Unlock:
+  /// Lesson 1 (index 0) is always unlocked.
+  /// Lesson N (index > 0) unlocks ONLY after Lesson N-1 is completed!
+  bool isBankPrepLessonUnlocked(int index) {
+    if (index <= 0) return true;
+    if (index >= _bankPrepModules.length) return false;
+    for (var i = 0; i < index; i++) {
+      if (!_bankPrepModules[i].isCompleted) return false;
+    }
+    return true;
+  }
+
+  /// Returns ONLY completed lessons + the single current active lesson (hides unreached future lessons).
+  List<StudyModule> get unlockedBankPrepModules {
+    final visible = <StudyModule>[];
+    for (var i = 0; i < _bankPrepModules.length; i++) {
+      if (isBankPrepLessonUnlocked(i)) {
+        visible.add(_bankPrepModules[i]);
+      } else {
+        break;
+      }
+    }
+    return List.unmodifiable(visible);
+  }
 
   String get bankPrepStageLabel {
     final days = _bankPrepModules.map((m) => m.dayNumber).toSet().toList()
@@ -320,6 +346,20 @@ class TrainingController extends ChangeNotifier {
         return 'This account ($role) is not a Candidate login. Use a Candidate Login ID.';
       }
       _isLiveMode = true;
+      _completedModuleIds.clear();
+      try {
+        final saved = await readPersistedSession();
+        if (saved != null &&
+            (saved['loginId'] ?? '').toString().trim().toUpperCase() ==
+                cleanId) {
+          final rawDone = saved['completedModuleIds'];
+          if (rawDone is List) {
+            _completedModuleIds.addAll(
+              rawDone.map((e) => e.toString()).where((s) => s.isNotEmpty),
+            );
+          }
+        }
+      } catch (_) {}
       await refreshFromBackend();
       await _persistActiveSession();
       return null;
@@ -457,8 +497,11 @@ class TrainingController extends ChangeNotifier {
               ? parsedDemoQuestions.first
               : null;
           final rawDayTitle = (m['dayTitle'] ?? '').toString().trim();
+          final modId = (m['id'] ?? title).toString();
+          final modDone = prepDone || _completedModuleIds.contains(modId);
+          if (modDone) _completedModuleIds.add(modId);
           return StudyModule(
-            id: (m['id'] ?? title).toString(),
+            id: modId,
             dayNumber: (m['dayNumber'] as num?)?.toInt() ?? 1,
             dayTitle: rawDayTitle.isEmpty ? null : rawDayTitle,
             title: title,
@@ -478,7 +521,7 @@ class TrainingController extends ChangeNotifier {
               'Watch the full Admin-published lecture or read the attached PDF study guide.',
               'Review the key concepts before taking Stage 2 (Bank Assessment Test).',
             ],
-            isCompleted: prepDone,
+            isCompleted: modDone,
           );
         }).toList();
         final rawIntroGuides = await apiClient.fetchModulesByCategory(
@@ -547,6 +590,7 @@ class TrainingController extends ChangeNotifier {
       'bankCode': cand.bank.code,
       'bankRoleTitle': cand.bank.roleTitle,
       'bankTagline': cand.bank.tagline,
+      'completedModuleIds': _completedModuleIds.toList(),
     });
   }
 
@@ -567,6 +611,13 @@ class TrainingController extends ChangeNotifier {
       apiClient.restoreSessionToken(token);
       _isLiveMode = true;
       _bankPrepModules = [];
+      _completedModuleIds.clear();
+      final rawDone = saved['completedModuleIds'];
+      if (rawDone is List) {
+        _completedModuleIds.addAll(
+          rawDone.map((e) => e.toString()).where((s) => s.isNotEmpty),
+        );
+      }
       _candidate = CandidateProfile(
         loginId: loginId,
         fullName: (saved['fullName'] ?? 'FIC Candidate').toString(),
@@ -766,6 +817,7 @@ class TrainingController extends ChangeNotifier {
     clearPersistedSession();
     _isLiveMode = false;
     _candidate = null;
+    _completedModuleIds.clear();
     _bankPrepModules = _initialBankPrepModules();
     _assessmentAttempts.clear();
     _selfIntroScript = '';
@@ -897,12 +949,20 @@ class TrainingController extends ChangeNotifier {
 
   // --- Stage 1 Actions ---
   void toggleBankPrepModule(String moduleId) {
-    _bankPrepModules = _bankPrepModules
-        .map(
-          (m) => m.id == moduleId ? m.copyWith(isCompleted: !m.isCompleted) : m,
-        )
-        .toList();
+    _bankPrepModules = _bankPrepModules.map((m) {
+      if (m.id != moduleId) return m;
+      final nextDone = !m.isCompleted;
+      if (nextDone) {
+        _completedModuleIds.add(moduleId);
+      } else {
+        _completedModuleIds.remove(moduleId);
+      }
+      return m.copyWith(isCompleted: nextDone);
+    }).toList();
     notifyListeners();
+    if (_isLiveMode) {
+      _persistActiveSession();
+    }
     if (isBankPrepComplete) {
       _syncAsync(() async => await apiClient.completeBankPrep());
     }
