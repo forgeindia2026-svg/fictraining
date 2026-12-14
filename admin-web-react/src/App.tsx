@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  Mic,
   MoreVertical,
   Pencil,
   Plus,
@@ -23,6 +24,7 @@ import {
   Smartphone,
   Trash2,
   UploadCloud,
+  UserCheck,
   Users,
   Video,
   X,
@@ -2360,14 +2362,15 @@ export default function App() {
             src="/fic-logo.png"
             alt="Forge India Connect"
             style={{
-              width: 38,
-              height: 38,
-              borderRadius: 10,
+              width: 34,
+              height: 34,
+              borderRadius: 9,
               objectFit: 'cover',
+              flexShrink: 0,
             }}
           />
-          <div>
-            <h1>FIC Admin Portal</h1>
+          <div style={{ minWidth: 0 }}>
+            <h1>FIC Admin</h1>
             <span>
               <i className="status-dot" />
               {adminUser.mode} • {adminUser.loginId}
@@ -2375,75 +2378,77 @@ export default function App() {
           </div>
         </div>
 
-        <div className="nav-section">Workspace</div>
-        <button
-          className={`nav-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
-          onClick={() => setActiveTab('dashboard')}
-        >
-          <LayoutDashboard size={17} /> Overview Dashboard
-        </button>
-        <button
-          className={`nav-btn ${activeTab === 'candidates' ? 'active' : ''}`}
-          onClick={() => setActiveTab('candidates')}
-        >
-          <Users size={17} /> Candidates &amp; Onboarding
-          {candidates.length > 0 && (
-            <span className="nav-badge">{candidates.length}</span>
-          )}
-        </button>
-        <button
-          className={`nav-btn ${activeTab === 'banks' ? 'active' : ''}`}
-          onClick={() => setActiveTab('banks')}
-        >
-          <Building2 size={17} /> Partner Banks
-        </button>
+        <div className="nav-scroll">
+          <div className="nav-section">Workspace</div>
+          <button
+            className={`nav-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
+            onClick={() => setActiveTab('dashboard')}
+          >
+            <LayoutDashboard size={16} /> Dashboard
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'candidates' ? 'active' : ''}`}
+            onClick={() => setActiveTab('candidates')}
+          >
+            <Users size={16} /> Candidates
+            {candidates.length > 0 && (
+              <span className="nav-badge">{candidates.length}</span>
+            )}
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'banks' ? 'active' : ''}`}
+            onClick={() => setActiveTab('banks')}
+          >
+            <Building2 size={16} /> Partner Banks
+          </button>
 
-        <div className="nav-section">Training &amp; AI</div>
-        <button
-          className={`nav-btn ${activeTab === 'content' ? 'active' : ''}`}
-          onClick={() => setActiveTab('content')}
-        >
-          <BookOpen size={17} /> Training Videos &amp; PDFs
-        </button>
-        <button
-          className={`nav-btn ${activeTab === 'assessment' ? 'active' : ''}`}
-          onClick={() => setActiveTab('assessment')}
-        >
-          <ClipboardList size={17} /> Assessment PDF &amp; Timer
-        </button>
-        <button
-          className={`nav-btn ${activeTab === 'mock_videos' ? 'active' : ''}`}
-          onClick={() => setActiveTab('mock_videos')}
-        >
-          <Video size={17} /> AI Mock Interviews
-          {liveSessions.length > 0 ? (
-            <span className="nav-badge live">LIVE {liveSessions.length}</span>
-          ) : (
-            mockRecordings.length > 0 && (
-              <span className="nav-badge">{mockRecordings.length}</span>
-            )
-          )}
-        </button>
+          <div className="nav-section">Curriculum</div>
+          <button
+            className={`nav-btn ${activeTab === 'content' ? 'active' : ''}`}
+            onClick={() => setActiveTab('content')}
+          >
+            <BookOpen size={16} /> Training Library
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'assessment' ? 'active' : ''}`}
+            onClick={() => setActiveTab('assessment')}
+          >
+            <ClipboardList size={16} /> Assessments
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'mock_videos' ? 'active' : ''}`}
+            onClick={() => setActiveTab('mock_videos')}
+          >
+            <Mic size={16} /> AI Interviews
+            {liveSessions.length > 0 ? (
+              <span className="nav-badge live">LIVE {liveSessions.length}</span>
+            ) : (
+              mockRecordings.length > 0 && (
+                <span className="nav-badge">{mockRecordings.length}</span>
+              )
+            )}
+          </button>
 
-        <div className="nav-section">Verifications</div>
-        <button
-          className={`nav-btn ${activeTab === 'grooming' ? 'active' : ''}`}
-          onClick={() => setActiveTab('grooming')}
-        >
-          <Video size={17} /> Grooming Reviews
-          {pendingGroomingCount > 0 && (
-            <span className="nav-badge warn">{pendingGroomingCount}</span>
-          )}
-        </button>
-        <button
-          className={`nav-btn ${activeTab === 'nism' ? 'active' : ''}`}
-          onClick={() => setActiveTab('nism')}
-        >
-          <FileCheck2 size={17} /> NISM Verification
-          {pendingNismCount > 0 && (
-            <span className="nav-badge warn">{pendingNismCount}</span>
-          )}
-        </button>
+          <div className="nav-section">Verifications</div>
+          <button
+            className={`nav-btn ${activeTab === 'grooming' ? 'active' : ''}`}
+            onClick={() => setActiveTab('grooming')}
+          >
+            <UserCheck size={16} /> Grooming
+            {pendingGroomingCount > 0 && (
+              <span className="nav-badge warn">{pendingGroomingCount}</span>
+            )}
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'nism' ? 'active' : ''}`}
+            onClick={() => setActiveTab('nism')}
+          >
+            <FileCheck2 size={16} /> NISM Exams
+            {pendingNismCount > 0 && (
+              <span className="nav-badge warn">{pendingNismCount}</span>
+            )}
+          </button>
+        </div>
 
         <div className="sidebar-footer">
           <button
@@ -2453,7 +2458,7 @@ export default function App() {
               setAdminUser(null);
             }}
           >
-            <LogOut size={17} /> Sign Out
+            <LogOut size={16} /> Sign Out
           </button>
         </div>
       </aside>
