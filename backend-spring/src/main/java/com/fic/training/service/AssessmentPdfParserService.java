@@ -32,13 +32,13 @@ public class AssessmentPdfParserService {
             List<String> warnings) {}
 
     private static final Pattern PAGE_NOISE = Pattern.compile(
-            "^(?:page\\s+\\d+(?:\\s+of\\s+\\d+)?|\\d+\\s*/\\s*\\d+|[-_]{3,})$",
+            "^(?:page\\s+\\d+(?:\\s+of\\s+\\d+)?|.*\\bpage\\s+\\d+\\s+of\\s+\\d+|\\d+\\s*/\\s*\\d+|[-_]{3,})$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ANSWER_KEY_HEADER = Pattern.compile(
-            "^(?:answer\\s*key|answers|correct\\s*answers|key)\\s*[:\\-]?\\s*$",
+            "^(?:complete\\s+)?(?:answer\\s*key|answers|correct\\s*answers|key)(?:\\s*\\([^)]*\\))?\\s*[:\\-]?\\s*$|^Q#\\s+Correct\\s+Answer\\b.*$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ANSWER_KEY_ENTRY = Pattern.compile(
-            "(?:Q\\.?\\s*)?(\\d{1,4})\\s*[).:\\-]?\\s*\\(?([A-Da-d])\\)?(?=$|[\\s,;])");
+            "(?:^|\\s)(?:Q\\.?\\s*)?0*(\\d{1,4})(?:\\s*[).:\\-]\\s*\\(?([A-Da-d])\\)?|\\s+([A-D])\\s*[).:]|\\s+\\(([A-D])\\))(?=$|[\\s,;])");
     private static final Pattern QUESTION_START = Pattern.compile(
             "^(?:Question\\s+|Q\\.?\\s*)?(\\d{1,4})\\s*[).:\\-]\\s+(.+)$",
             Pattern.CASE_INSENSITIVE);
@@ -91,12 +91,17 @@ public class AssessmentPdfParserService {
             questionLimitLine = answerSectionIdx;
             for (int i = answerSectionIdx + 1; i < allLines.length; i++) {
                 String line = allLines[i].trim();
-                if (line.isEmpty()) continue;
+                if (line.isEmpty() || PAGE_NOISE.matcher(line).matches()) continue;
+                if (ANSWER_KEY_HEADER.matcher(line).matches()) continue;
                 Matcher m = ANSWER_KEY_ENTRY.matcher(line);
                 while (m.find()) {
                     int qNo = Integer.parseInt(m.group(1));
-                    int ansIdx = letterToIndex(m.group(2));
-                    trailingAnswerKey.put(qNo, ansIdx);
+                    String letter = m.group(2) != null
+                            ? m.group(2)
+                            : (m.group(3) != null ? m.group(3) : m.group(4));
+                    if (qNo > 0 && letter != null) {
+                        trailingAnswerKey.putIfAbsent(qNo, letterToIndex(letter));
+                    }
                 }
             }
         }
@@ -220,8 +225,9 @@ public class AssessmentPdfParserService {
     }
 
     private static int findAnswerKeyHeaderIndex(String[] lines) {
-        // Scan from bottom up so an earlier mention inside a question never splits the quiz
-        for (int i = lines.length - 1; i >= Math.max(0, lines.length / 3); i--) {
+        // Scan top-down past intro title lines so multi-page Answer Keys split from the first key header
+        int start = Math.min(lines.length, 3);
+        for (int i = start; i < lines.length; i++) {
             if (ANSWER_KEY_HEADER.matcher(lines[i].trim()).matches()) {
                 return i;
             }

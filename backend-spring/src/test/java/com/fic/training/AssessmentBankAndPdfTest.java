@@ -99,6 +99,41 @@ class AssessmentBankAndPdfTest {
     }
 
     @Test
+    void parsesTwoColumnCompleteAnswerKeyTableAndStripsPageFooters() {
+        String sampleText = """
+                HDFC Bank Practice Test
+
+                1. Where was HDFC Bank's first corporate office opened?
+                A) Nariman Point   B) Sandoz House, Worli, Mumbai   C) Connaught Place   D) MG Road
+
+                2. Why did RBI classify HDFC Bank as D-SIB?
+                A) Foreign branches   B) Size and interconnectedness   C) Rural only   D) Digital only
+
+                3. How does healthy CASA support HDFC Bank?
+                A) Lowers cost of funds   B) Increases expenses   C) Zero period   D) Stops ATM
+
+                4. Which HDFC platform is built for merchants?
+                A) PayZapp   B) SmartHub Vyapar   C) MyCards   D) DigiLocker
+                HDFC Bank & Basic Banking 50-MCQ Practice Test Page 1 of 10
+
+                Complete Answer Key (Questions 1-50)
+                Q# Correct Answer                          Q# Correct Answer
+                01 B) Sandoz House, Worli, Mumbai          03 A) Lowers cost of funds
+                02 B) Size and interconnectedness          04 B) SmartHub Vyapar
+                HDFC Bank & Basic Banking 50-MCQ Practice Test Page 10 of 10
+                """;
+
+        AssessmentPdfParserService.ParseResult res = pdfParserService.parseText(sampleText);
+        assertThat(res.questions()).hasSize(4);
+        assertThat(res.missingAnswerCount()).isZero();
+        assertThat(res.questions().get(0).correctIndex()).isEqualTo(1); // B
+        assertThat(res.questions().get(1).correctIndex()).isEqualTo(1); // B
+        assertThat(res.questions().get(2).correctIndex()).isEqualTo(0); // A
+        assertThat(res.questions().get(3).correctIndex()).isEqualTo(1); // B
+        assertThat(res.questions().get(3).optionD()).isEqualTo("DigiLocker");
+    }
+
+    @Test
     void bankAssessmentConfigCapsQuestionCountAndPersistsTimer() {
         Bank hdfc = bankRepo.findByCodeIgnoreCase("HDFC").orElseThrow();
         List<AssessmentBankService.QuestionPayload> batch = java.util.stream.IntStream.rangeClosed(1, 10)
