@@ -9,18 +9,23 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
+  FileText,
+  Image,
   KeyRound,
   LayoutDashboard,
   Loader2,
   LogOut,
   MoreVertical,
+  Pencil,
   Plus,
+  Search,
   ShieldCheck,
   Smartphone,
   Trash2,
   UploadCloud,
   Users,
   Video,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -462,6 +467,13 @@ export default function App() {
     null
   );
   const [openCandidateMenuId, setOpenCandidateMenuId] = useState<string | null>(
+    null
+  );
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [contentSearch, setContentSearch] = useState('');
+  const [contentBankFilter, setContentBankFilter] = useState('ALL');
+  const [contentCatFilter, setContentCatFilter] = useState('ALL');
+  const [openContentMenuId, setOpenContentMenuId] = useState<string | null>(
     null
   );
 
@@ -1596,6 +1608,7 @@ export default function App() {
       setAutoThumbFile(null);
       setThumbPreviewUrl(null);
       setModDemoQuestions([{ ...EMPTY_DEMO_QUESTION }]);
+      setShowUploadModal(false);
     } catch (err) {
       setUploadStatus(err instanceof Error ? err.message : 'Upload error');
     } finally {
@@ -3000,641 +3013,84 @@ export default function App() {
           <>
             <div className="topbar">
               <div>
-                <h2>Training Videos &amp; PDF Materials</h2>
+                <h2>Training Content Library</h2>
                 <p>
-                  Upload unlimited Day-wise Video Lectures (MP4) and PDF Study
-                  Notes with custom Day Names for each partner bank.
+                  Manage Day-wise video lectures, PDF study guides, and lesson check
+                  quizzes published to the Candidate App.
                 </p>
               </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setUploadStatus(null);
+                  setShowUploadModal(true);
+                }}
+              >
+                <Plus size={16} /> Upload New Lesson
+              </button>
             </div>
 
-            <div className="card" style={{ marginBottom: 20 }}>
-              <h3 style={{ fontSize: 16, marginBottom: 4 }}>
-                Upload Training Video or PDF Study Guide
-              </h3>
-              <p style={{ fontSize: 12.5, color: '#475569', marginBottom: 14 }}>
-                Select a partner bank, pick the day, choose an MP4 or PDF file
-                from your computer, and publish directly to the Candidate Mobile
-                App.
-              </p>
-              <form onSubmit={handleAddContent}>
-                <div className="form-grid">
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        marginBottom: 5,
-                      }}
-                    >
-                      1. Partner Bank
-                    </label>
-                    <select
-                      className="select"
-                      value={modBankId}
-                      onChange={(e) => setModBankId(e.target.value)}
-                    >
-                      {banks.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        marginBottom: 5,
-                      }}
-                    >
-                      2. Target Section
-                    </label>
-                    <select
-                      className="select"
-                      value={modCategory}
-                      onChange={(e) =>
-                        setModCategory(
-                          e.target.value as
-                            | 'BANK_PREP'
-                            | 'SELF_INTRO_GUIDE'
-                            | 'GROOMING_GUIDE'
-                            | 'NISM_MATERIAL'
-                        )
-                      }
-                    >
-                      <option value="BANK_PREP">
-                        Bank Preparation Course (Day-wise)
-                      </option>
-                      <option value="SELF_INTRO_GUIDE">
-                        Self Introduction Guide (How to Introduce)
-                      </option>
-                      <option value="GROOMING_GUIDE">
-                        Grooming &amp; Dress Code Guide
-                      </option>
-                      <option value="NISM_MATERIAL">NISM Study Material</option>
-                    </select>
-                  </div>
-                  {modCategory === 'BANK_PREP' && (
-                    <>
-                      <div>
-                        <label
-                          style={{
-                            display: 'block',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            marginBottom: 5,
-                          }}
-                        >
-                          Training Day No. * (Unlimited Days)
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          step={1}
-                          className="input"
-                          placeholder="e.g. 1, 2, 3, 4..."
-                          value={modDay}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setModDay(val);
-                            const num = Number(val);
-                            const selectedBank = banks.find((b) => b.id === modBankId);
-                            if (num >= 1 && selectedBank) {
-                              const existing = contentItems.find(
-                                (c) =>
-                                  c.category === 'BANK_PREP' &&
-                                  c.bankName === selectedBank.name &&
-                                  c.dayNumber === num &&
-                                  c.dayTitle
-                              );
-                              if (existing?.dayTitle) {
-                                setModDayTitle(existing.dayTitle);
-                              }
-                            }
-                          }}
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label
-                          style={{
-                            display: 'block',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            marginBottom: 5,
-                          }}
-                        >
-                          Day Name / Topic (Custom)
-                        </label>
-                        <input
-                          className="input"
-                          placeholder="e.g. Banking Basics / Sales & Insurance"
-                          value={modDayTitle}
-                          onChange={(e) => setModDayTitle(e.target.value)}
-                        />
-                      </div>
-                    </>
-                  )}
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        marginBottom: 5,
-                      }}
-                    >
-                      3. Lesson Title *
-                    </label>
-                    <input
-                      className="input"
-                      placeholder="e.g. HDFC Savings & KYC Basics"
-                      value={modTitle}
-                      onChange={(e) => setModTitle(e.target.value)}
-                      required
-                    />
-                  </div>
+            {uploadStatus && (
+              <div
+                className="card"
+                style={{
+                  marginBottom: 16,
+                  padding: '12px 16px',
+                  background: '#ecfdf5',
+                  borderColor: '#6ee7b7',
+                  color: '#065f46',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <div className="row" style={{ gap: 8 }}>
+                  <CheckCircle2 size={17} />
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>{uploadStatus}</span>
                 </div>
-
-                {/* Dual Upload Boxes: Video Lecture + Lesson PDF Study Notes */}
-                <div
-                  style={{
-                    marginTop: 14,
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-                    gap: 14,
-                  }}
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ padding: 4, background: 'transparent', color: '#065f46' }}
+                  onClick={() => setUploadStatus(null)}
                 >
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 14,
-                      padding: '16px 18px',
-                      borderRadius: 12,
-                      border: selectedFile
-                        ? '2px solid #2563eb'
-                        : '2px dashed #94a3b8',
-                      background: selectedFile ? '#eff6ff' : '#f8fafc',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Video size={26} color="#1d4ed8" />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          fontSize: 13.5,
-                          color: '#0f172a',
-                        }}
-                      >
-                        {selectedFile
-                          ? `Video: ${selectedFile.name} (${(
-                              selectedFile.size /
-                              (1024 * 1024)
-                            ).toFixed(2)} MB)`
-                          : '4A. Upload Lesson Video (.mp4)'}
-                      </div>
-                      <div style={{ fontSize: 12, color: '#64748b' }}>
-                        MP4 / WebM up to 150 MB (Optional if PDF-only)
-                      </div>
-                    </div>
-                    <input
-                      type="file"
-                      accept="video/mp4,video/webm"
-                      style={{ display: 'none' }}
-                      onChange={(e) =>
-                        void handleSelectModuleFile(e.target.files?.[0] ?? null)
-                      }
-                    />
-                  </label>
-
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 14,
-                      padding: '16px 18px',
-                      borderRadius: 12,
-                      border: selectedPdfFile
-                        ? '2px solid #059669'
-                        : '2px dashed #94a3b8',
-                      background: selectedPdfFile ? '#ecfdf5' : '#f8fafc',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <BookOpen size={26} color="#059669" />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          fontSize: 13.5,
-                          color: '#0f172a',
-                        }}
-                      >
-                        {selectedPdfFile
-                          ? `PDF Notes: ${selectedPdfFile.name} (${(
-                              selectedPdfFile.size /
-                              (1024 * 1024)
-                            ).toFixed(2)} MB)`
-                          : '4B. Upload Lesson PDF Notes (.pdf)'}
-                      </div>
-                      <div style={{ fontSize: 12, color: '#64748b' }}>
-                        Attach real PDF notes to this lesson (up to 50 MB)
-                      </div>
-                    </div>
-                    <input
-                      type="file"
-                      accept="application/pdf,.pdf"
-                      style={{ display: 'none' }}
-                      onChange={(e) =>
-                        setSelectedPdfFile(e.target.files?.[0] ?? null)
-                      }
-                    />
-                  </label>
-                </div>
-
-                {(selectedFile || modType === 'VIDEO') && (
-                  <div
-                    style={{
-                      marginTop: 14,
-                      padding: 14,
-                      borderRadius: 12,
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 16,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: 148,
-                        height: 84,
-                        borderRadius: 10,
-                        overflow: 'hidden',
-                        background: 'linear-gradient(135deg, #0f172a, #1d4ed8)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: '#ffffff',
-                        fontSize: 11,
-                        fontWeight: 600,
-                        textAlign: 'center',
-                        flexShrink: 0,
-                        border: '1px solid #e2e8f0',
-                      }}
-                    >
-                      {thumbPreviewUrl ? (
-                        <img
-                          src={thumbPreviewUrl}
-                          alt="Video thumbnail preview"
-                          style={{
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'cover',
-                          }}
-                        />
-                      ) : (
-                        <span style={{ padding: '0 8px' }}>
-                          Auto Frame on Video Select
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 220 }}>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>
-                        Video Thumbnail (YouTube-Style)
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: '#64748b',
-                          marginTop: 2,
-                          marginBottom: 10,
-                        }}
-                      >
-                        {customThumbFile
-                          ? `Custom thumbnail selected: ${customThumbFile.name}`
-                          : autoThumbFile
-                          ? 'Auto-captured frame from your video (or upload a custom thumbnail below).'
-                          : 'Upload a custom JPG/PNG cover, or let us automatically capture a frame from your video.'}
-                      </div>
-                      <div className="row" style={{ gap: 8 }}>
-                        <label
-                          className="btn btn-outline"
-                          style={{ cursor: 'pointer', padding: '6px 12px', fontSize: 12.5 }}
-                        >
-                          Upload Custom Thumbnail
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            style={{ display: 'none' }}
-                            onChange={(e) =>
-                              handleSelectCustomThumbnail(e.target.files?.[0] ?? null)
-                            }
-                          />
-                        </label>
-                        {customThumbFile && (
-                          <button
-                            type="button"
-                            className="btn btn-outline"
-                            style={{ padding: '6px 10px', fontSize: 12 }}
-                            onClick={() => handleSelectCustomThumbnail(null)}
-                          >
-                            Use Auto Video Frame
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {modCategory === 'BANK_PREP' && (
-                  <div
-                    style={{
-                      marginTop: 16,
-                      padding: 16,
-                      borderRadius: 12,
-                      border: '1px solid #cbd5e1',
-                      background: '#f8fafc',
-                    }}
-                  >
-                    <div
-                      className="row"
-                      style={{
-                        justifyContent: 'space-between',
-                        marginBottom: 4,
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          fontSize: 13.5,
-                          color: '#0f172a',
-                        }}
-                      >
-                        5. Lesson Demo Questions ({modDemoQuestions.length}) — Quick Knowledge Check
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        style={{
-                          padding: '6px 12px',
-                          background: '#ffffff',
-                          color: '#1d4ed8',
-                          borderColor: '#93c5fd',
-                          fontWeight: 700,
-                        }}
-                        onClick={() =>
-                          setModDemoQuestions((prev) => [
-                            ...prev,
-                            { ...EMPTY_DEMO_QUESTION },
-                          ])
-                        }
-                      >
-                        <Plus size={15} /> Add Another Question
-                      </button>
-                    </div>
-                    <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
-                      Add as many quiz questions as you want for this lesson. Candidates must answer all of them correctly to complete the lesson.
-                    </div>
-
-                    {modDemoQuestions.map((qItem, qIdx) => (
-                      <div
-                        key={qIdx}
-                        style={{
-                          padding: 14,
-                          borderRadius: 10,
-                          background: '#ffffff',
-                          border: '1px solid #e2e8f0',
-                          marginBottom:
-                            qIdx < modDemoQuestions.length - 1 ? 12 : 0,
-                        }}
-                      >
-                        <div
-                          className="row"
-                          style={{
-                            justifyContent: 'space-between',
-                            marginBottom: 8,
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: 12,
-                              fontWeight: 800,
-                              color: '#1d4ed8',
-                            }}
-                          >
-                            Question #{qIdx + 1}
-                          </span>
-                          {modDemoQuestions.length > 1 && (
-                            <button
-                              type="button"
-                              className="btn btn-outline"
-                              style={{
-                                padding: '3px 9px',
-                                fontSize: 11.5,
-                                color: '#dc2626',
-                                borderColor: '#fecaca',
-                              }}
-                              onClick={() =>
-                                setModDemoQuestions((prev) =>
-                                  prev.filter((_, idx) => idx !== qIdx)
-                                )
-                              }
-                            >
-                              <Trash2 size={13} /> Remove
-                            </button>
-                          )}
-                        </div>
-                        <input
-                          className="input"
-                          style={{ width: '100%', marginBottom: 10 }}
-                          placeholder={`Question ${qIdx + 1} (e.g. What is the full form of KYC in banking?)`}
-                          value={qItem.question}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setModDemoQuestions((prev) =>
-                              prev.map((it, idx) =>
-                                idx === qIdx ? { ...it, question: val } : it
-                              )
-                            );
-                          }}
-                        />
-                        <div className="form-grid">
-                          <input
-                            className="input"
-                            placeholder="Option A *"
-                            value={qItem.optionA}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setModDemoQuestions((prev) =>
-                                prev.map((it, idx) =>
-                                  idx === qIdx ? { ...it, optionA: val } : it
-                                )
-                              );
-                            }}
-                          />
-                          <input
-                            className="input"
-                            placeholder="Option B *"
-                            value={qItem.optionB}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setModDemoQuestions((prev) =>
-                                prev.map((it, idx) =>
-                                  idx === qIdx ? { ...it, optionB: val } : it
-                                )
-                              );
-                            }}
-                          />
-                          <input
-                            className="input"
-                            placeholder="Option C (Optional)"
-                            value={qItem.optionC}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setModDemoQuestions((prev) =>
-                                prev.map((it, idx) =>
-                                  idx === qIdx ? { ...it, optionC: val } : it
-                                )
-                              );
-                            }}
-                          />
-                          <input
-                            className="input"
-                            placeholder="Option D (Optional)"
-                            value={qItem.optionD}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setModDemoQuestions((prev) =>
-                                prev.map((it, idx) =>
-                                  idx === qIdx ? { ...it, optionD: val } : it
-                                )
-                              );
-                            }}
-                          />
-                          <div>
-                            <label
-                              style={{
-                                display: 'block',
-                                fontSize: 12,
-                                fontWeight: 600,
-                                marginBottom: 4,
-                              }}
-                            >
-                              Correct Answer
-                            </label>
-                            <select
-                              className="select"
-                              value={String(qItem.correctIndex)}
-                              onChange={(e) => {
-                                const val = Number(e.target.value) || 0;
-                                setModDemoQuestions((prev) =>
-                                  prev.map((it, idx) =>
-                                    idx === qIdx
-                                        ? { ...it, correctIndex: val }
-                                        : it
-                                  )
-                                );
-                              }}
-                            >
-                              <option value="0">Option A</option>
-                              <option value="1">Option B</option>
-                              <option value="2">Option C</option>
-                              <option value="3">Option D</option>
-                            </select>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-
-                    <div style={{ marginTop: 12 }}>
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        style={{
-                          background: '#eff6ff',
-                          color: '#1d4ed8',
-                          borderColor: '#bfdbfe',
-                          fontWeight: 700,
-                        }}
-                        onClick={() =>
-                          setModDemoQuestions((prev) => [
-                            ...prev,
-                            { ...EMPTY_DEMO_QUESTION },
-                          ])
-                        }
-                      >
-                        <Plus size={15} /> Add Question #{modDemoQuestions.length + 1}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {uploadStatus && (
-                  <div
-                    style={{
-                      marginTop: 12,
-                      padding: '10px 14px',
-                      borderRadius: 10,
-                      background: '#ccfbf1',
-                      color: '#0f766e',
-                      fontSize: 13,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {uploadStatus}
-                  </div>
-                )}
-
-                <div style={{ marginTop: 14 }}>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={isUploadingFile}
-                  >
-                    <UploadCloud size={16} />{' '}
-                    {isUploadingFile
-                      ? 'Uploading...'
-                      : 'Upload & Publish to Candidate App'}
-                  </button>
-                </div>
-              </form>
-            </div>
+                  <X size={15} />
+                </button>
+              </div>
+            )}
 
             {editingModuleId && (
               <div
                 id="edit-lesson-panel"
                 className="card"
                 style={{
-                  marginBottom: 20,
+                  marginBottom: 18,
                   border: '2px solid #059669',
                   background: '#f0fdf4',
                 }}
               >
-                <h3 style={{ fontSize: 15.5, marginBottom: 4, color: '#064e3b' }}>
-                  Edit Lesson Details &amp; Media Files
-                </h3>
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                  <h3 style={{ fontSize: 15.5, margin: 0, color: '#064e3b' }}>
+                    Edit Lesson Details &amp; Media Files
+                  </h3>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ padding: 4, background: 'transparent' }}
+                    onClick={() => setEditingModuleId(null)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
                 <p style={{ fontSize: 12, color: '#475569', marginBottom: 12 }}>
-                  Update Lesson Title, Day Number, Day Name, or attach/replace Video &amp; PDF files without losing your quiz question.
+                  Update Lesson Title, Day Number, Day Name, or attach/replace Video &amp; PDF files without losing your quiz questions.
                 </p>
                 <form onSubmit={handleSaveEditModule}>
-                  <div className="form-grid">
+                  <div className="mcq-options-grid">
                     <div>
-                      <label
-                        style={{
-                          display: 'block',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          marginBottom: 4,
-                        }}
-                      >
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
                         Target Section
                       </label>
                       <select
@@ -3650,29 +3106,27 @@ export default function App() {
                           )
                         }
                       >
-                        <option value="BANK_PREP">
-                          Bank Preparation Course (Day-wise)
-                        </option>
-                        <option value="SELF_INTRO_GUIDE">
-                          Self Introduction Guide
-                        </option>
-                        <option value="GROOMING_GUIDE">
-                          Grooming &amp; Dress Code Guide
-                        </option>
+                        <option value="BANK_PREP">Bank Preparation Course (Day-wise)</option>
+                        <option value="SELF_INTRO_GUIDE">Self Introduction Guide</option>
+                        <option value="GROOMING_GUIDE">Grooming &amp; Dress Code Guide</option>
                         <option value="NISM_MATERIAL">NISM Study Material</option>
                       </select>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                        Lesson Title *
+                      </label>
+                      <input
+                        className="input"
+                        value={editModTitle}
+                        onChange={(e) => setEditModTitle(e.target.value)}
+                        required
+                      />
                     </div>
                     {editModCategory === 'BANK_PREP' && (
                       <>
                         <div>
-                          <label
-                            style={{
-                              display: 'block',
-                              fontSize: 12,
-                              fontWeight: 600,
-                              marginBottom: 4,
-                            }}
-                          >
+                          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
                             Training Day No. *
                           </label>
                           <input
@@ -3685,14 +3139,7 @@ export default function App() {
                           />
                         </div>
                         <div>
-                          <label
-                            style={{
-                              display: 'block',
-                              fontSize: 12,
-                              fontWeight: 600,
-                              marginBottom: 4,
-                            }}
-                          >
+                          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
                             Day Name / Topic
                           </label>
                           <input
@@ -3704,34 +3151,9 @@ export default function App() {
                         </div>
                       </>
                     )}
-                    <div>
-                      <label
-                        style={{
-                          display: 'block',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          marginBottom: 4,
-                        }}
-                      >
-                        Lesson Title *
-                      </label>
-                      <input
-                        className="input"
-                        value={editModTitle}
-                        onChange={(e) => setEditModTitle(e.target.value)}
-                        required
-                      />
-                    </div>
                   </div>
 
-                  <div
-                    style={{
-                      marginTop: 12,
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                      gap: 12,
-                    }}
-                  >
+                  <div className="mcq-options-grid" style={{ marginTop: 12 }}>
                     <label
                       className="btn btn-outline"
                       style={{
@@ -3804,40 +3226,26 @@ export default function App() {
                 id="edit-demo-panel"
                 className="card"
                 style={{
-                  marginBottom: 20,
+                  marginBottom: 18,
                   border: '2px solid #2563eb',
                   background: '#eff6ff',
                 }}
               >
-                <div
-                  className="row"
-                  style={{ justifyContent: 'space-between', marginBottom: 4 }}
-                >
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
                   <h3 style={{ fontSize: 15.5, margin: 0 }}>
-                    Add / Edit Lesson Demo Questions ({editDemoQuestions.length})
+                    Edit Lesson Check Questions ({editDemoQuestions.length})
                   </h3>
                   <button
                     type="button"
-                    className="btn btn-outline"
-                    style={{
-                      background: '#ffffff',
-                      color: '#1d4ed8',
-                      borderColor: '#93c5fd',
-                      fontWeight: 700,
-                      padding: '6px 12px',
-                    }}
-                    onClick={() =>
-                      setEditDemoQuestions((prev) => [
-                        ...prev,
-                        { ...EMPTY_DEMO_QUESTION },
-                      ])
-                    }
+                    className="btn"
+                    style={{ padding: 4, background: 'transparent' }}
+                    onClick={() => setEditingDemoId(null)}
                   >
-                    <Plus size={15} /> Add Another Question
+                    <X size={16} />
                   </button>
                 </div>
                 <p style={{ fontSize: 12, color: '#475569', marginBottom: 12 }}>
-                  Add unlimited questions for this lesson. Candidates must answer every question below correctly before completing this lesson.
+                  Candidates must answer all questions below correctly to unlock the next lesson.
                 </p>
                 <form onSubmit={handleSaveDemoQuestion}>
                   {editDemoQuestions.map((qItem, qIdx) => (
@@ -3851,42 +3259,43 @@ export default function App() {
                         marginBottom: 12,
                       }}
                     >
-                      <div
-                        className="row"
-                        style={{
-                          justifyContent: 'space-between',
-                          marginBottom: 8,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: 12,
-                            fontWeight: 800,
-                            color: '#1d4ed8',
-                          }}
-                        >
+                      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                        <span style={{ fontSize: 12, fontWeight: 800, color: '#1d4ed8' }}>
                           Question #{qIdx + 1}
                         </span>
-                        <button
-                          type="button"
-                          className="btn btn-outline"
-                          style={{
-                            padding: '3px 9px',
-                            fontSize: 11.5,
-                            color: '#dc2626',
-                            borderColor: '#fecaca',
-                          }}
-                          onClick={() =>
-                            setEditDemoQuestions((prev) =>
-                              prev.length === 1
-                                ? [{ ...EMPTY_DEMO_QUESTION }]
-                                : prev.filter((_, idx) => idx !== qIdx)
-                            )
-                          }
-                        >
-                          <Trash2 size={13} />{' '}
-                          {editDemoQuestions.length === 1 ? 'Clear' : 'Remove'}
-                        </button>
+                        <div className="row" style={{ gap: 8 }}>
+                          <select
+                            className="select"
+                            style={{ width: 150, padding: '4px 8px', fontSize: 12 }}
+                            value={String(qItem.correctIndex)}
+                            onChange={(e) => {
+                              const val = Number(e.target.value) || 0;
+                              setEditDemoQuestions((prev) =>
+                                prev.map((it, idx) =>
+                                  idx === qIdx ? { ...it, correctIndex: val } : it
+                                )
+                              );
+                            }}
+                          >
+                            <option value="0">Answer: Option A</option>
+                            <option value="1">Answer: Option B</option>
+                            <option value="2">Answer: Option C</option>
+                            <option value="3">Answer: Option D</option>
+                          </select>
+                          <button
+                            type="button"
+                            className="btn-icon-danger"
+                            onClick={() =>
+                              setEditDemoQuestions((prev) =>
+                                prev.length === 1
+                                  ? [{ ...EMPTY_DEMO_QUESTION }]
+                                  : prev.filter((_, idx) => idx !== qIdx)
+                              )
+                            }
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
                       <input
                         className="input"
@@ -3902,7 +3311,7 @@ export default function App() {
                           );
                         }}
                       />
-                      <div className="form-grid">
+                      <div className="mcq-options-grid">
                         <input
                           className="input"
                           placeholder="Option A *"
@@ -3955,37 +3364,6 @@ export default function App() {
                             );
                           }}
                         />
-                        <div>
-                          <label
-                            style={{
-                              display: 'block',
-                              fontSize: 12,
-                              fontWeight: 600,
-                              marginBottom: 4,
-                            }}
-                          >
-                            Correct Answer
-                          </label>
-                          <select
-                            className="select"
-                            value={String(qItem.correctIndex)}
-                            onChange={(e) => {
-                              const val = Number(e.target.value) || 0;
-                              setEditDemoQuestions((prev) =>
-                                prev.map((it, idx) =>
-                                  idx === qIdx
-                                    ? { ...it, correctIndex: val }
-                                    : it
-                                )
-                              );
-                            }}
-                          >
-                            <option value="0">Option A</option>
-                            <option value="1">Option B</option>
-                            <option value="2">Option C</option>
-                            <option value="3">Option D</option>
-                          </select>
-                        </div>
                       </div>
                     </div>
                   ))}
@@ -4028,183 +3406,780 @@ export default function App() {
               </div>
             )}
 
+            {/* Published Content Library Table — Primary Scannable Workspace */}
             <div className="card">
-              <div className="card-header">
+              <div className="card-header" style={{ flexWrap: 'wrap', gap: 12 }}>
                 <div>
                   <h3 className="card-title">
-                    Published Bank Training Content ({contentItems.length})
+                    Published Lessons &amp; Materials ({contentItems.length})
                   </h3>
                   <p className="card-subtitle">
-                    Manage uploaded video lectures, PDF guides, and lesson demo questions
+                    Filter by bank or section, click Edit to modify, or use ⋮ for PDF/thumbnail/delete actions
                   </p>
+                </div>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <select
+                    className="select"
+                    style={{ width: 150 }}
+                    value={contentBankFilter}
+                    onChange={(e) => setContentBankFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Banks</option>
+                    {banks.map((b) => (
+                      <option key={b.id} value={b.name}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="select"
+                    style={{ width: 170 }}
+                    value={contentCatFilter}
+                    onChange={(e) => setContentCatFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Sections</option>
+                    <option value="BANK_PREP">Bank Preparation</option>
+                    <option value="SELF_INTRO_GUIDE">Self Intro Guide</option>
+                    <option value="GROOMING_GUIDE">Grooming Guide</option>
+                    <option value="NISM_MATERIAL">NISM Material</option>
+                  </select>
+                  <div style={{ position: 'relative' }}>
+                    <Search
+                      size={14}
+                      style={{ position: 'absolute', left: 10, top: 11, color: '#64748b' }}
+                    />
+                    <input
+                      className="input"
+                      style={{ paddingLeft: 30, width: 210 }}
+                      placeholder="Search lessons..."
+                      value={contentSearch}
+                      onChange={(e) => setContentSearch(e.target.value)}
+                    />
+                  </div>
                 </div>
               </div>
               <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Bank</th>
-                    <th>Section</th>
-                    <th>Type</th>
-                    <th>Lesson Title</th>
-                    <th>Demo Q</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {contentItems.map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.bankName}</td>
-                      <td>
-                        {item.category === 'BANK_PREP'
-                          ? item.dayTitle
-                            ? `Day ${item.dayNumber} — ${item.dayTitle}`
-                            : `Day ${item.dayNumber}`
-                          : item.category === 'SELF_INTRO_GUIDE'
-                          ? 'Self Intro Guide'
-                          : item.category === 'GROOMING_GUIDE'
-                          ? 'Grooming Guide'
-                          : 'NISM Material'}
-                      </td>
-                      <td>
-                        <div className="row" style={{ gap: 5 }}>
-                          {item.contentType === 'VIDEO' && (
-                            <span className="pill pill-progress">VIDEO</span>
-                          )}
-                          {(item.contentType === 'PDF' || item.pdfUrl) && (
-                            <span className="pill pill-ready">PDF</span>
-                          )}
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Lesson</th>
+                      <th style={{ width: 130 }}>Format</th>
+                      <th style={{ width: 120 }}>Quiz</th>
+                      <th style={{ width: 160, textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {contentItems
+                      .filter((item) => {
+                        if (contentBankFilter !== 'ALL' && item.bankName !== contentBankFilter) {
+                          return false;
+                        }
+                        if (contentCatFilter !== 'ALL' && item.category !== contentCatFilter) {
+                          return false;
+                        }
+                        const s = contentSearch.trim().toLowerCase();
+                        if (!s) return true;
+                        return (
+                          item.title.toLowerCase().includes(s) ||
+                          (item.dayTitle ?? '').toLowerCase().includes(s) ||
+                          item.bankName.toLowerCase().includes(s)
+                        );
+                      })
+                      .map((item, idx, filteredArr) => {
+                        const qCount =
+                          item.demoQuestions?.length ?? (item.demoQuestion ? 1 : 0);
+                        const sectionMeta =
+                          item.category === 'BANK_PREP'
+                            ? item.dayTitle
+                              ? `Day ${item.dayNumber} • ${item.dayTitle}`
+                              : `Day ${item.dayNumber}`
+                            : item.category === 'SELF_INTRO_GUIDE'
+                            ? 'Self Intro Guide'
+                            : item.category === 'GROOMING_GUIDE'
+                            ? 'Grooming Guide'
+                            : 'NISM Material';
+
+                        return (
+                          <tr key={item.id}>
+                            <td>
+                              <div className="row" style={{ gap: 12, flexWrap: 'nowrap' }}>
+                                {item.contentType === 'VIDEO' && item.thumbnailUrl ? (
+                                  <img
+                                    src={item.thumbnailUrl}
+                                    alt={item.title}
+                                    style={{
+                                      width: 72,
+                                      height: 42,
+                                      objectFit: 'cover',
+                                      borderRadius: 8,
+                                      border: '1px solid #cbd5e1',
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                ) : (
+                                  <div
+                                    style={{
+                                      width: 72,
+                                      height: 42,
+                                      borderRadius: 8,
+                                      background:
+                                        item.contentType === 'VIDEO'
+                                          ? 'linear-gradient(135deg, #0f172a, #1d4ed8)'
+                                          : '#ecfdf5',
+                                      border: '1px solid #e2e8f0',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    {item.contentType === 'VIDEO' ? (
+                                      <Video size={18} color="#93c5fd" />
+                                    ) : (
+                                      <FileText size={18} color="#059669" />
+                                    )}
+                                  </div>
+                                )}
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 13.5 }}>
+                                    {item.title}
+                                  </div>
+                                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                                    {item.bankName} • {sectionMeta}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <div className="row" style={{ gap: 5, flexWrap: 'nowrap' }}>
+                                {item.contentType === 'VIDEO' && (
+                                  <span className="pill pill-progress">VIDEO</span>
+                                )}
+                                {(item.contentType === 'PDF' || item.pdfUrl) && (
+                                  <span className="pill pill-ready">PDF</span>
+                                )}
+                              </div>
+                            </td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              {item.category === 'BANK_PREP' ? (
+                                <button
+                                  type="button"
+                                  className={`pill ${qCount > 0 ? 'pill-ready' : 'pill-pending'}`}
+                                  style={{ border: 'none', cursor: 'pointer' }}
+                                  onClick={() => {
+                                    setOpenContentMenuId(null);
+                                    startEditDemoQuestion(item);
+                                  }}
+                                >
+                                  {qCount > 0 ? `${qCount} Q Ready` : '+ Add Quiz'}
+                                </button>
+                              ) : (
+                                <span style={{ color: '#94a3b8' }}>—</span>
+                              )}
+                            </td>
+                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              <div className="action-menu-wrap">
+                                <button
+                                  type="button"
+                                  className="btn btn-outline"
+                                  style={{
+                                    padding: '5px 11px',
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    color: '#1d4ed8',
+                                    background: '#eff6ff',
+                                    borderColor: '#bfdbfe',
+                                  }}
+                                  onClick={() => {
+                                    setOpenContentMenuId(null);
+                                    startEditModule(item);
+                                  }}
+                                >
+                                  <Pencil size={13} /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="action-kebab-btn"
+                                  title="Lesson actions"
+                                  onClick={() =>
+                                    setOpenContentMenuId((prev) =>
+                                      prev === item.id ? null : item.id
+                                    )
+                                  }
+                                >
+                                  <MoreVertical size={15} />
+                                </button>
+                                {openContentMenuId === item.id && (
+                                  <div
+                                    className={`action-dropdown ${
+                                      filteredArr.length > 1 && idx >= filteredArr.length - 2
+                                        ? 'open-up'
+                                        : ''
+                                    }`}
+                                    style={{ minWidth: 192 }}
+                                  >
+                                    {item.category === 'BANK_PREP' && (
+                                      <button
+                                        type="button"
+                                        className="action-dropdown-item"
+                                        onClick={() => {
+                                          setOpenContentMenuId(null);
+                                          startEditDemoQuestion(item);
+                                        }}
+                                      >
+                                        <ClipboardList size={14} color="#1d4ed8" />
+                                        {qCount > 0
+                                          ? `Edit Questions (${qCount})`
+                                          : 'Add Lesson Quiz'}
+                                      </button>
+                                    )}
+                                    {item.contentType === 'VIDEO' && (
+                                      <label className="action-dropdown-item">
+                                        <Image size={14} color="#475569" />
+                                        {item.thumbnailUrl ? 'Change Thumbnail' : 'Upload Thumbnail'}
+                                        <input
+                                          type="file"
+                                          accept="image/jpeg,image/png,image/webp"
+                                          style={{ display: 'none' }}
+                                          onChange={(e) => {
+                                            setOpenContentMenuId(null);
+                                            void handleUploadExistingThumbnail(
+                                              item.id,
+                                              e.target.files?.[0] ?? null
+                                            );
+                                          }}
+                                        />
+                                      </label>
+                                    )}
+                                    <label className="action-dropdown-item">
+                                      <BookOpen size={14} color="#059669" />
+                                      {item.pdfUrl ? 'Replace PDF Notes' : 'Attach PDF Notes'}
+                                      <input
+                                        type="file"
+                                        accept="application/pdf,.pdf"
+                                        style={{ display: 'none' }}
+                                        onChange={(e) => {
+                                          setOpenContentMenuId(null);
+                                          void handleUploadExistingPdf(
+                                            item.id,
+                                            e.target.files?.[0] ?? null
+                                          );
+                                        }}
+                                      />
+                                    </label>
+                                    {item.pdfUrl && item.contentType === 'VIDEO' && (
+                                      <a
+                                        href={item.pdfUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="action-dropdown-item"
+                                        style={{ textDecoration: 'none' }}
+                                        onClick={() => setOpenContentMenuId(null)}
+                                      >
+                                        <ExternalLink size={14} color="#059669" />
+                                        Open Lesson PDF
+                                      </a>
+                                    )}
+                                    <a
+                                      href={item.mediaUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="action-dropdown-item"
+                                      style={{ textDecoration: 'none' }}
+                                      onClick={() => setOpenContentMenuId(null)}
+                                    >
+                                      <ExternalLink size={14} color="#475569" />
+                                      Preview Media
+                                    </a>
+                                    <button
+                                      type="button"
+                                      className="action-dropdown-item"
+                                      style={{ color: '#dc2626' }}
+                                      onClick={() => {
+                                        setOpenContentMenuId(null);
+                                        void handleDeleteContent(item.id);
+                                      }}
+                                    >
+                                      <Trash2 size={14} color="#dc2626" />
+                                      Delete Lesson
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Clean Enterprise Modal for Uploading New Lesson */}
+            {showUploadModal && (
+              <div className="modal-backdrop">
+                <div className="modal-dialog">
+                  <div className="modal-dialog-header">
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: 16.5, color: '#091e3a' }}>
+                        Upload New Training Lesson
+                      </h3>
+                      <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748b' }}>
+                        Add a Video lecture, PDF notes, thumbnail, and optional check quiz.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: 6, background: '#e2e8f0', color: '#0f172a' }}
+                      onClick={() => setShowUploadModal(false)}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <div className="modal-dialog-body">
+                    <form onSubmit={handleAddContent}>
+                      <div className="mcq-options-grid">
+                        <div>
+                          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+                            Partner Bank
+                          </label>
+                          <select
+                            className="select"
+                            value={modBankId}
+                            onChange={(e) => setModBankId(e.target.value)}
+                          >
+                            {banks.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.name}
+                              </option>
+                            ))}
+                          </select>
                         </div>
-                      </td>
-                      <td style={{ fontWeight: 600 }}>
-                        <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
-                          {item.contentType === 'VIDEO' && item.thumbnailUrl && (
-                            <img
-                              src={item.thumbnailUrl}
-                              alt={item.title}
-                              style={{
-                                width: 56,
-                                height: 34,
-                                objectFit: 'cover',
-                                borderRadius: 6,
-                                border: '1px solid #cbd5e1',
-                                flexShrink: 0,
+                        <div>
+                          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+                            Target Section
+                          </label>
+                          <select
+                            className="select"
+                            value={modCategory}
+                            onChange={(e) =>
+                              setModCategory(
+                                e.target.value as
+                                  | 'BANK_PREP'
+                                  | 'SELF_INTRO_GUIDE'
+                                  | 'GROOMING_GUIDE'
+                                  | 'NISM_MATERIAL'
+                              )
+                            }
+                          >
+                            <option value="BANK_PREP">Bank Preparation Course (Day-wise)</option>
+                            <option value="SELF_INTRO_GUIDE">Self Introduction Guide</option>
+                            <option value="GROOMING_GUIDE">Grooming &amp; Dress Code Guide</option>
+                            <option value="NISM_MATERIAL">NISM Study Material</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div style={{ marginTop: 12 }}>
+                        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+                          Lesson Title *
+                        </label>
+                        <input
+                          className="input"
+                          placeholder="e.g. HDFC Savings Accounts & KYC Compliance"
+                          value={modTitle}
+                          onChange={(e) => setModTitle(e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      {modCategory === 'BANK_PREP' && (
+                        <div className="mcq-options-grid" style={{ marginTop: 12 }}>
+                          <div>
+                            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+                              Training Day No. *
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              className="input"
+                              placeholder="e.g. 1, 2, 3..."
+                              value={modDay}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setModDay(val);
+                                const num = Number(val);
+                                const selectedBank = banks.find((b) => b.id === modBankId);
+                                if (num >= 1 && selectedBank) {
+                                  const existing = contentItems.find(
+                                    (c) =>
+                                      c.category === 'BANK_PREP' &&
+                                      c.bankName === selectedBank.name &&
+                                      c.dayNumber === num &&
+                                      c.dayTitle
+                                  );
+                                  if (existing?.dayTitle) {
+                                    setModDayTitle(existing.dayTitle);
+                                  }
+                                }
                               }}
+                              required
                             />
-                          )}
-                          <span>{item.title}</span>
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+                              Day Topic Name (Optional)
+                            </label>
+                            <input
+                              className="input"
+                              placeholder="e.g. Banking Basics / Sales & Insurance"
+                              value={modDayTitle}
+                              onChange={(e) => setModDayTitle(e.target.value)}
+                            />
+                          </div>
                         </div>
-                      </td>
-                      <td>
-                        {item.category === 'BANK_PREP' ? (
-                          <span
-                            className={`pill ${
-                              (item.demoQuestions?.length ?? (item.demoQuestion ? 1 : 0)) > 0
-                                ? 'pill-ready'
-                                : 'pill-pending'
-                            }`}
+                      )}
+
+                      <div className="mcq-options-grid" style={{ marginTop: 14 }}>
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 12,
+                            padding: '14px 16px',
+                            borderRadius: 12,
+                            border: selectedFile
+                              ? '2px solid #2563eb'
+                              : '2px dashed #94a3b8',
+                            background: selectedFile ? '#eff6ff' : '#f8fafc',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Video size={22} color="#1d4ed8" />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
+                              {selectedFile
+                                ? `Video: ${selectedFile.name}`
+                                : 'Upload Lesson Video (.mp4)'}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                              MP4 / WebM up to 150 MB (Optional if PDF-only)
+                            </div>
+                          </div>
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm"
+                            style={{ display: 'none' }}
+                            onChange={(e) =>
+                              void handleSelectModuleFile(e.target.files?.[0] ?? null)
+                            }
+                          />
+                        </label>
+
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 12,
+                            padding: '14px 16px',
+                            borderRadius: 12,
+                            border: selectedPdfFile
+                              ? '2px solid #059669'
+                              : '2px dashed #94a3b8',
+                            background: selectedPdfFile ? '#ecfdf5' : '#f8fafc',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <BookOpen size={22} color="#059669" />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
+                              {selectedPdfFile
+                                ? `PDF: ${selectedPdfFile.name}`
+                                : 'Upload PDF Study Notes (.pdf)'}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                              Attach lesson PDF notes (up to 50 MB)
+                            </div>
+                          </div>
+                          <input
+                            type="file"
+                            accept="application/pdf,.pdf"
+                            style={{ display: 'none' }}
+                            onChange={(e) =>
+                              setSelectedPdfFile(e.target.files?.[0] ?? null)
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      {(selectedFile || modType === 'VIDEO') && (
+                        <div
+                          style={{
+                            marginTop: 12,
+                            padding: 12,
+                            borderRadius: 10,
+                            border: '1px solid #e2e8f0',
+                            background: '#f8fafc',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 14,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: 112,
+                              height: 64,
+                              borderRadius: 8,
+                              overflow: 'hidden',
+                              background: 'linear-gradient(135deg, #0f172a, #1d4ed8)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: '#ffffff',
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                              textAlign: 'center',
+                              flexShrink: 0,
+                            }}
                           >
-                            {(item.demoQuestions?.length ?? (item.demoQuestion ? 1 : 0)) > 0
-                              ? `${item.demoQuestions?.length ?? 1} Q Ready`
-                              : 'Not Set'}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td>
-                        <div className="row">
-                          <button
-                            type="button"
-                            className="btn btn-outline"
-                            style={{ padding: '6px 10px', fontWeight: 700, color: '#1d4ed8', borderColor: '#bfdbfe' }}
-                            onClick={() => startEditModule(item)}
-                          >
-                            Edit Lesson
-                          </button>
-                          {item.category === 'BANK_PREP' && (
+                            {thumbPreviewUrl ? (
+                              <img
+                                src={thumbPreviewUrl}
+                                alt="Video thumbnail preview"
+                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              />
+                            ) : (
+                              <span>Auto Frame</span>
+                            )}
+                          </div>
+                          <div style={{ flex: 1, minWidth: 200 }}>
+                            <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
+                              Video Cover Thumbnail
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 6 }}>
+                              {customThumbFile
+                                ? `Custom: ${customThumbFile.name}`
+                                : 'Auto-captured from video or choose custom cover.'}
+                            </div>
+                            <div className="row" style={{ gap: 8 }}>
+                              <label
+                                className="btn btn-outline"
+                                style={{ cursor: 'pointer', padding: '5px 10px', fontSize: 12 }}
+                              >
+                                Choose Cover Image
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) =>
+                                    handleSelectCustomThumbnail(e.target.files?.[0] ?? null)
+                                  }
+                                />
+                              </label>
+                              {customThumbFile && (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline"
+                                  style={{ padding: '5px 10px', fontSize: 12 }}
+                                  onClick={() => handleSelectCustomThumbnail(null)}
+                                >
+                                  Reset Auto
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {modCategory === 'BANK_PREP' && (
+                        <div
+                          style={{
+                            marginTop: 14,
+                            padding: 14,
+                            borderRadius: 12,
+                            border: '1px solid #cbd5e1',
+                            background: '#f8fafc',
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a', marginBottom: 4 }}>
+                            Lesson Check Quiz ({modDemoQuestions.length})
+                          </div>
+                          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>
+                            Candidates answer these questions after watching the video.
+                          </div>
+
+                          {modDemoQuestions.map((qItem, qIdx) => (
+                            <div
+                              key={qIdx}
+                              style={{
+                                padding: 12,
+                                borderRadius: 10,
+                                background: '#ffffff',
+                                border: '1px solid #e2e8f0',
+                                marginBottom: qIdx < modDemoQuestions.length - 1 ? 10 : 0,
+                              }}
+                            >
+                              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                                <span style={{ fontSize: 12, fontWeight: 800, color: '#1d4ed8' }}>
+                                  Question #{qIdx + 1}
+                                </span>
+                                <div className="row" style={{ gap: 8 }}>
+                                  <select
+                                    className="select"
+                                    style={{ width: 150, padding: '4px 8px', fontSize: 12 }}
+                                    value={String(qItem.correctIndex)}
+                                    onChange={(e) => {
+                                      const val = Number(e.target.value) || 0;
+                                      setModDemoQuestions((prev) =>
+                                        prev.map((it, idx) =>
+                                          idx === qIdx ? { ...it, correctIndex: val } : it
+                                        )
+                                      );
+                                    }}
+                                  >
+                                    <option value="0">Answer: Option A</option>
+                                    <option value="1">Answer: Option B</option>
+                                    <option value="2">Answer: Option C</option>
+                                    <option value="3">Answer: Option D</option>
+                                  </select>
+                                  {modDemoQuestions.length > 1 && (
+                                    <button
+                                      type="button"
+                                      className="btn-icon-danger"
+                                      onClick={() =>
+                                        setModDemoQuestions((prev) =>
+                                          prev.filter((_, idx) => idx !== qIdx)
+                                        )
+                                      }
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <input
+                                className="input"
+                                style={{ width: '100%', marginBottom: 8 }}
+                                placeholder={`Question ${qIdx + 1} (e.g. Full form of KYC?)`}
+                                value={qItem.question}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setModDemoQuestions((prev) =>
+                                    prev.map((it, idx) =>
+                                      idx === qIdx ? { ...it, question: val } : it
+                                    )
+                                  );
+                                }}
+                              />
+                              <div className="mcq-options-grid">
+                                <input
+                                  className="input"
+                                  placeholder="Option A *"
+                                  value={qItem.optionA}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setModDemoQuestions((prev) =>
+                                      prev.map((it, idx) =>
+                                        idx === qIdx ? { ...it, optionA: val } : it
+                                      )
+                                    );
+                                  }}
+                                />
+                                <input
+                                  className="input"
+                                  placeholder="Option B *"
+                                  value={qItem.optionB}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setModDemoQuestions((prev) =>
+                                      prev.map((it, idx) =>
+                                        idx === qIdx ? { ...it, optionB: val } : it
+                                      )
+                                    );
+                                  }}
+                                />
+                                <input
+                                  className="input"
+                                  placeholder="Option C (Optional)"
+                                  value={qItem.optionC}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setModDemoQuestions((prev) =>
+                                      prev.map((it, idx) =>
+                                        idx === qIdx ? { ...it, optionC: val } : it
+                                      )
+                                    );
+                                  }}
+                                />
+                                <input
+                                  className="input"
+                                  placeholder="Option D (Optional)"
+                                  value={qItem.optionD}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setModDemoQuestions((prev) =>
+                                      prev.map((it, idx) =>
+                                        idx === qIdx ? { ...it, optionD: val } : it
+                                      )
+                                    );
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+
+                          <div style={{ marginTop: 10 }}>
                             <button
                               type="button"
                               className="btn btn-outline"
-                              style={{ padding: '6px 10px' }}
-                              onClick={() => startEditDemoQuestion(item)}
-                            >
-                              {(item.demoQuestions?.length ?? (item.demoQuestion ? 1 : 0)) > 0
-                                ? `Edit Q (${item.demoQuestions?.length ?? 1})`
-                                : '+ Demo Q'}
-                            </button>
-                          )}
-                          {item.contentType === 'VIDEO' && (
-                            <label
-                              className="btn btn-outline"
-                              style={{ padding: '6px 10px', cursor: 'pointer' }}
-                            >
-                              {item.thumbnailUrl ? 'Change Thumb' : '+ Thumbnail'}
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                style={{ display: 'none' }}
-                                onChange={(e) =>
-                                  void handleUploadExistingThumbnail(
-                                    item.id,
-                                    e.target.files?.[0] ?? null
-                                  )
-                                }
-                              />
-                            </label>
-                          )}
-                          <label
-                            className="btn btn-outline"
-                            style={{ padding: '6px 10px', cursor: 'pointer' }}
-                          >
-                            {item.pdfUrl ? 'Change PDF' : '+ Attach PDF'}
-                            <input
-                              type="file"
-                              accept="application/pdf,.pdf"
-                              style={{ display: 'none' }}
-                              onChange={(e) =>
-                                void handleUploadExistingPdf(
-                                  item.id,
-                                  e.target.files?.[0] ?? null
-                                )
+                              style={{
+                                background: '#ffffff',
+                                color: '#1d4ed8',
+                                borderColor: '#bfdbfe',
+                                fontWeight: 700,
+                                fontSize: 12.5,
+                              }}
+                              onClick={() =>
+                                setModDemoQuestions((prev) => [
+                                  ...prev,
+                                  { ...EMPTY_DEMO_QUESTION },
+                                ])
                               }
-                            />
-                          </label>
-                          {item.pdfUrl && item.contentType === 'VIDEO' && (
-                            <a
-                              href={item.pdfUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="btn btn-outline"
-                              style={{ padding: '6px 10px', textDecoration: 'none' }}
                             >
-                              <ExternalLink size={14} /> PDF
-                            </a>
-                          )}
-                          <a
-                            href={item.mediaUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn btn-outline"
-                            style={{ padding: '6px 10px', textDecoration: 'none' }}
-                          >
-                            <ExternalLink size={14} /> Preview
-                          </a>
-                          <button
-                            type="button"
-                            className="btn-icon-danger"
-                            onClick={() => handleDeleteContent(item.id)}
-                          >
-                            <Trash2 size={14} /> Delete
-                          </button>
+                              <Plus size={14} /> Add Question #{modDemoQuestions.length + 1}
+                            </button>
+                          </div>
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      )}
+
+                      <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end', gap: 10 }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() => setShowUploadModal(false)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="btn btn-primary"
+                          disabled={isUploadingFile}
+                        >
+                          <UploadCloud size={16} />{' '}
+                          {isUploadingFile
+                            ? 'Uploading...'
+                            : 'Upload & Publish Lesson'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
 
