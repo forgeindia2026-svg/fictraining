@@ -9,11 +9,14 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
+  KeyRound,
   LayoutDashboard,
   Loader2,
   LogOut,
+  MoreVertical,
   Plus,
   ShieldCheck,
+  Smartphone,
   Trash2,
   UploadCloud,
   Users,
@@ -456,6 +459,9 @@ export default function App() {
   const [progressModal, setProgressModal] =
     useState<CandidateDetailedProgressModalData | null>(null);
   const [loadingProgressId, setLoadingProgressId] = useState<string | null>(
+    null
+  );
+  const [openCandidateMenuId, setOpenCandidateMenuId] = useState<string | null>(
     null
   );
 
@@ -2741,10 +2747,19 @@ export default function App() {
                         c.bankName.toLowerCase().includes(q)
                       );
                     })
-                    .map((c) => (
+                    .map((c, idx, filteredList) => (
                     <tr key={c.id}>
-                      <td style={{ fontWeight: 600 }}>{c.fullName}</td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <span className="cand-avatar">
+                            {(c.fullName || 'C').trim().charAt(0).toUpperCase()}
+                          </span>
+                          <span style={{ fontWeight: 600, color: '#0f172a' }}>
+                            {c.fullName}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         {(() => {
                           const mobileDisplay = formatCandidateMobileLogin(
                             c.loginId,
@@ -2752,16 +2767,26 @@ export default function App() {
                           );
                           const isTenDigit = /^\d{10}$/.test(mobileDisplay);
                           return isTenDigit ? (
-                            <div style={{ fontWeight: 600 }}>{mobileDisplay}</div>
+                            <span
+                              style={{
+                                fontWeight: 600,
+                                fontVariantNumeric: 'tabular-nums',
+                                color: '#334155',
+                              }}
+                            >
+                              {mobileDisplay}
+                            </span>
                           ) : (
-                            <span style={{ fontSize: 12, color: '#dc2626', fontWeight: 600 }}>
+                            <span className="pill pill-rejected">
                               Mobile Not Set
                             </span>
                           );
                         })()}
                       </td>
-                      <td>{c.bankName}</td>
-                      <td style={{ minWidth: 185 }}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span className="pill pill-neutral">{c.bankName}</span>
+                      </td>
+                      <td style={{ minWidth: 195 }}>
                         {(() => {
                           const prog = computeCandidateCompletion(
                             c,
@@ -2816,10 +2841,10 @@ export default function App() {
                           );
                         })()}
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: 600, color: '#334155' }}>
                         {c.overallScore != null ? `${c.overallScore}%` : '—'}
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         {c.certificateCode ? (
                           <span className="pill pill-ready">
                             <Award
@@ -2829,42 +2854,76 @@ export default function App() {
                             {c.certificateCode}
                           </span>
                         ) : (
-                          'Pending'
+                          <span className="pill pill-neutral">Pending</span>
                         )}
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div className="action-menu-wrap">
                           <button
                             type="button"
                             className="btn btn-outline"
                             style={{
-                              padding: '4px 10px',
+                              padding: '5px 11px',
                               fontSize: 12,
                               fontWeight: 700,
-                              color: '#059669',
+                              color: '#047857',
+                              background: '#ecfdf5',
                               borderColor: '#a7f3d0',
                             }}
                             disabled={loadingProgressId === c.id}
-                            onClick={() => void handleOpenCandidateProgress(c)}
+                            onClick={() => {
+                              setOpenCandidateMenuId(null);
+                              void handleOpenCandidateProgress(c);
+                            }}
                           >
                             {loadingProgressId === c.id ? '...' : 'View Progress'}
                           </button>
                           <button
                             type="button"
-                            className="btn btn-outline"
-                            style={{ padding: '4px 10px', fontSize: 12, color: '#1d4ed8', borderColor: '#bfdbfe' }}
-                            onClick={() => void handleUpdateCandidatePhone(c)}
+                            className="action-kebab-btn"
+                            title="More actions"
+                            onClick={() =>
+                              setOpenCandidateMenuId((prev) =>
+                                prev === c.id ? null : c.id
+                              )
+                            }
                           >
-                            {/^\d{10}$/.test(c.loginId) ? 'Change Mobile' : 'Set Mobile'}
+                            <MoreVertical size={15} />
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-outline"
-                            style={{ padding: '4px 10px', fontSize: 12 }}
-                            onClick={() => void handleResetCandidatePassword(c.loginId)}
-                          >
-                            Reset Password
-                          </button>
+                          {openCandidateMenuId === c.id && (
+                            <div
+                              className={`action-dropdown ${
+                                filteredList.length > 1 && idx >= filteredList.length - 2
+                                  ? 'open-up'
+                                  : ''
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                className="action-dropdown-item"
+                                onClick={() => {
+                                  setOpenCandidateMenuId(null);
+                                  void handleUpdateCandidatePhone(c);
+                                }}
+                              >
+                                <Smartphone size={14} color="#1d4ed8" />
+                                {/^\d{10}$/.test(c.loginId)
+                                  ? 'Change Mobile'
+                                  : 'Set Mobile'}
+                              </button>
+                              <button
+                                type="button"
+                                className="action-dropdown-item"
+                                onClick={() => {
+                                  setOpenCandidateMenuId(null);
+                                  void handleResetCandidatePassword(c.loginId);
+                                }}
+                              >
+                                <KeyRound size={14} color="#475569" />
+                                Reset Password
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </td>
                     </tr>
