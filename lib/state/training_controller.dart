@@ -42,6 +42,40 @@ class TrainingController extends ChangeNotifier {
   List<StudyModule> _bankPrepModules = _initialBankPrepModules();
   List<StudyModule> get bankPrepModules => List.unmodifiable(_bankPrepModules);
   final Set<String> _completedModuleIds = <String>{};
+  final Set<String> _watchedModuleIds = <String>{};
+  bool _pendingBankPrepSync = false;
+  bool _pendingChecklistsSync = false;
+
+  bool isBankPrepVideoWatched(String moduleId) =>
+      _watchedModuleIds.contains(moduleId) ||
+      _completedModuleIds.contains(moduleId);
+
+  static Set<String> _parseCsvStringSet(dynamic raw) {
+    final out = <String>{};
+    if (raw is Iterable) {
+      for (final item in raw) {
+        final s = item.toString().trim();
+        if (s.isNotEmpty) out.add(s);
+      }
+      return out;
+    }
+    final text = (raw ?? '').toString().trim();
+    if (text.isEmpty) return out;
+    for (final part in text.split(',')) {
+      final clean = part.trim();
+      if (clean.isNotEmpty) out.add(clean);
+    }
+    return out;
+  }
+
+  static Set<int> _parseCsvIntSet(dynamic raw) {
+    final out = <int>{};
+    for (final token in _parseCsvStringSet(raw)) {
+      final parsed = int.tryParse(token);
+      if (parsed != null && parsed >= 0) out.add(parsed);
+    }
+    return out;
+  }
 
   /// Sequential Lesson Unlock:
   /// Lesson 1 (index 0) is always unlocked.
@@ -77,8 +111,8 @@ class TrainingController extends ChangeNotifier {
   }
   bool _serverBankPrepCompleted = false;
 
-  // Stage 2: Assessment
-  final List<QuizQuestion> assessmentQuestions = const [
+  // Stage 2: Assessment (Live PDF/Admin Question Bank + Count + Timer with demo fallback)
+  static const List<QuizQuestion> _defaultAssessmentQuestions = [
     QuizQuestion(
       id: 'q1',
       question:
@@ -134,6 +168,21 @@ class TrainingController extends ChangeNotifier {
       correctIndex: 1,
     ),
   ];
+
+  List<QuizQuestion> _liveAssessmentQuestions = [];
+  int _assessmentTimerMinutes = 0;
+  int _assessmentTotalBankQuestions = 0;
+  double _assessmentPassThreshold = assessmentPassThreshold;
+
+  List<QuizQuestion> get assessmentQuestions => _liveAssessmentQuestions.isNotEmpty
+      ? List.unmodifiable(_liveAssessmentQuestions)
+      : _defaultAssessmentQuestions;
+
+  int get assessmentTimerMinutes => _assessmentTimerMinutes;
+  int get assessmentTotalBankQuestions => _assessmentTotalBankQuestions > 0
+      ? _assessmentTotalBankQuestions
+      : assessmentQuestions.length;
+  double get activeAssessmentPassThreshold => _assessmentPassThreshold;
 
   final List<AssessmentAttempt> _assessmentAttempts = [];
   List<AssessmentAttempt> get assessmentAttempts =>
@@ -347,16 +396,38 @@ class TrainingController extends ChangeNotifier {
       }
       _isLiveMode = true;
       _completedModuleIds.clear();
+      _watchedModuleIds.clear();
+      _checkedGroomingItems.clear();
+      _nismModules = _initialNismModules();
+      _pendingBankPrepSync = false;
+      _pendingChecklistsSync = false;
       try {
         final saved = await readPersistedSession();
         if (saved != null &&
             (saved['loginId'] ?? '').toString().trim().toUpperCase() ==
                 cleanId) {
-          final rawDone = saved['completedModuleIds'];
-          if (rawDone is List) {
+          if (saved['pendingBankPrepSync'] == true) {
+            _pendingBankPrepSync = true;
             _completedModuleIds.addAll(
-              rawDone.map((e) => e.toString()).where((s) => s.isNotEmpty),
+              _parseCsvStringSet(saved['completedModuleIds']),
             );
+            _watchedModuleIds.addAll(
+              _parseCsvStringSet(saved['watchedModuleIds']),
+            );
+          }
+          if (saved['pendingChecklistsSync'] == true) {
+            _pendingChecklistsSync = true;
+            _checkedGroomingItems.addAll(
+              _parseCsvIntSet(saved['checkedGroomingItems']),
+            );
+            final pendingNism = _parseCsvStringSet(
+              saved['completedNismModuleIds'],
+            );
+            _nismModules = _nismModules
+                .map(
+                  (m) => m.copyWith(isCompleted: pendingNism.contains(m.id)),
+                )
+                .toList();
           }
         }
       } catch (_) {}
@@ -387,18 +458,66 @@ class TrainingController extends ChangeNotifier {
     try {
       final data = await apiClient.fetchDashboard();
       _hydrateFromDashboard(data);
-      try {
-        final rawMods = await apiClient.fetchBankPrepModules();
-        final profileMap = data['profile'] as Map<String, dynamic>;
-        final prepDone = profileMap['bankPrepCompleted'] == true;
-        final serverCsv =
-            (profileMap['completedModuleIds'] ?? '').toString().trim();
-        if (serverCsv.isNotEmpty) {
-          for (final part in serverCsv.split(',')) {
-            final clean = part.trim();
-            if (clean.isNotEmpty) _completedModuleIds.add(clean);
+      final profileMap = data['profile'] as Map<String, dynamic>;
+      final prepDone = profileMap['bankPrepCompleted'] == true;
+      final serverCompleted = _parseCsvStringSet(
+        profileMap['completedModuleIds'],
+      );
+      final serverWatched = _parseCsvStringSet(profileMap['watchedModuleIds']);
+      final serverNism = _parseCsvStringSet(
+        profileMap['completedNismModuleIds'],
+      );
+      final serverGrooming = _parseCsvIntSet(
+        profileMap['checkedGroomingItems'],
+      );
+
+      if (_pendingBankPrepSync) {
+        _completedModuleIds.addAll(serverCompleted);
+        _watchedModuleIds.addAll(serverWatched);
+      } else {
+        _completedModuleIds
+          ..clear()
+          ..addAll(serverCompleted);
+        _watchedModuleIds
+          ..clear()
+          ..addAll(serverWatched);
+      }
+      _watchedModuleIds.addAll(_completedModuleIds);
+
+      if (_pendingChecklistsSync) {
+        _checkedGroomingItems.addAll(serverGrooming);
+        _nismModules = _nismModules
+            .map(
+              (m) => m.copyWith(
+                isCompleted:
+                    m.isCompleted ||
+                    data['latestNismSubmission'] != null ||
+                    serverNism.contains(m.id),
+              ),
+            )
+            .toList();
+      } else {
+        _checkedGroomingItems
+          ..clear()
+          ..addAll(serverGrooming);
+        if (data['latestGroomingSubmission'] != null) {
+          for (var i = 0; i < groomingChecklist.length; i++) {
+            _checkedGroomingItems.add(i);
           }
         }
+        _nismModules = _nismModules
+            .map(
+              (m) => m.copyWith(
+                isCompleted:
+                    data['latestNismSubmission'] != null ||
+                    serverNism.contains(m.id),
+              ),
+            )
+            .toList();
+      }
+
+      try {
+        final rawMods = await apiClient.fetchBankPrepModules();
         _serverBankPrepCompleted = prepDone;
         // Live Mode: ALWAYS use real DB rows (zero hardcoded mockup fallback)
         _bankPrepModules = rawMods.map((raw) {
@@ -564,7 +683,16 @@ class TrainingController extends ChangeNotifier {
             keyPoints: const [],
           );
         }).toList();
-      } catch (_) {}
+      } catch (e) {
+        _lastSyncMessage = 'Module fetch warning: $e';
+      }
+      await reloadAssessmentPaper(notify: false);
+      if (_pendingBankPrepSync) {
+        await _flushBankPrepProgressToServer();
+      }
+      if (_pendingChecklistsSync) {
+        await _flushStageChecklistsToServer();
+      }
       _lastSyncMessage = 'Synced with Spring Boot API';
       await _persistActiveSession();
     } on ApiException catch (e) {
@@ -598,6 +726,14 @@ class TrainingController extends ChangeNotifier {
       'bankRoleTitle': cand.bank.roleTitle,
       'bankTagline': cand.bank.tagline,
       'completedModuleIds': _completedModuleIds.toList(),
+      'watchedModuleIds': _watchedModuleIds.toList(),
+      'pendingBankPrepSync': _pendingBankPrepSync,
+      'completedNismModuleIds': _nismModules
+          .where((m) => m.isCompleted)
+          .map((m) => m.id)
+          .toList(),
+      'checkedGroomingItems': _checkedGroomingItems.toList(),
+      'pendingChecklistsSync': _pendingChecklistsSync,
     });
   }
 
@@ -618,13 +754,22 @@ class TrainingController extends ChangeNotifier {
       apiClient.restoreSessionToken(token);
       _isLiveMode = true;
       _bankPrepModules = [];
-      _completedModuleIds.clear();
-      final rawDone = saved['completedModuleIds'];
-      if (rawDone is List) {
-        _completedModuleIds.addAll(
-          rawDone.map((e) => e.toString()).where((s) => s.isNotEmpty),
-        );
-      }
+      _completedModuleIds
+        ..clear()
+        ..addAll(_parseCsvStringSet(saved['completedModuleIds']));
+      _watchedModuleIds
+        ..clear()
+        ..addAll(_parseCsvStringSet(saved['watchedModuleIds']))
+        ..addAll(_completedModuleIds);
+      _pendingBankPrepSync = saved['pendingBankPrepSync'] == true;
+      _checkedGroomingItems
+        ..clear()
+        ..addAll(_parseCsvIntSet(saved['checkedGroomingItems']));
+      final savedNism = _parseCsvStringSet(saved['completedNismModuleIds']);
+      _nismModules = _initialNismModules()
+          .map((m) => m.copyWith(isCompleted: savedNism.contains(m.id)))
+          .toList();
+      _pendingChecklistsSync = saved['pendingChecklistsSync'] == true;
       _candidate = CandidateProfile(
         loginId: loginId,
         fullName: (saved['fullName'] ?? 'FIC Candidate').toString(),
@@ -825,7 +970,14 @@ class TrainingController extends ChangeNotifier {
     _isLiveMode = false;
     _candidate = null;
     _completedModuleIds.clear();
+    _watchedModuleIds.clear();
+    _pendingBankPrepSync = false;
+    _pendingChecklistsSync = false;
     _bankPrepModules = _initialBankPrepModules();
+    _liveAssessmentQuestions = [];
+    _assessmentTimerMinutes = 0;
+    _assessmentTotalBankQuestions = 0;
+    _assessmentPassThreshold = assessmentPassThreshold;
     _assessmentAttempts.clear();
     _selfIntroScript = '';
     _selfIntroCompleted = false;
@@ -955,12 +1107,57 @@ class TrainingController extends ChangeNotifier {
   }
 
   // --- Stage 1 Actions ---
+  Future<void> _flushBankPrepProgressToServer() async {
+    if (!_isLiveMode) return;
+    _pendingBankPrepSync = true;
+    await _persistActiveSession();
+    try {
+      await apiClient.saveBankPrepProgress(
+        completedModuleIds: _completedModuleIds.toList(),
+        watchedModuleIds: _watchedModuleIds.toList(),
+        allCompleted: isBankPrepComplete,
+      );
+      _pendingBankPrepSync = false;
+      _lastSyncMessage = 'Synced with Spring Boot API';
+      await _persistActiveSession();
+      notifyListeners();
+    } catch (e) {
+      _lastSyncMessage = 'Sync queued (offline/waking): $e';
+      notifyListeners();
+    }
+  }
+
+  /// Marks a lesson video as fully watched and syncs across devices immediately.
+  void markBankPrepVideoWatched(String moduleId) {
+    if (_watchedModuleIds.add(moduleId)) {
+      notifyListeners();
+      if (_isLiveMode) {
+        _flushBankPrepProgressToServer();
+      }
+    }
+  }
+
+  /// Idempotently marks a lesson complete after video/quiz without toggling it off.
+  void markBankPrepModuleCompleted(String moduleId) {
+    _watchedModuleIds.add(moduleId);
+    _completedModuleIds.add(moduleId);
+    _bankPrepModules = _bankPrepModules.map((m) {
+      if (m.id != moduleId || m.isCompleted) return m;
+      return m.copyWith(isCompleted: true);
+    }).toList();
+    notifyListeners();
+    if (_isLiveMode) {
+      _flushBankPrepProgressToServer();
+    }
+  }
+
   void toggleBankPrepModule(String moduleId) {
     _bankPrepModules = _bankPrepModules.map((m) {
       if (m.id != moduleId) return m;
       final nextDone = !m.isCompleted;
       if (nextDone) {
         _completedModuleIds.add(moduleId);
+        _watchedModuleIds.add(moduleId);
       } else {
         _completedModuleIds.remove(moduleId);
       }
@@ -968,32 +1165,73 @@ class TrainingController extends ChangeNotifier {
     }).toList();
     notifyListeners();
     if (_isLiveMode) {
-      _persistActiveSession();
-      final idsToSync = _completedModuleIds.toList();
-      final allDoneNow = isBankPrepComplete;
-      _syncAsync(() async {
-        await apiClient.saveBankPrepProgress(
-          completedModuleIds: idsToSync,
-          allCompleted: allDoneNow,
-        );
-      });
+      _flushBankPrepProgressToServer();
     }
   }
 
   // --- Stage 2 Actions ---
+  Future<void> reloadAssessmentPaper({bool notify = true}) async {
+    if (!_isLiveMode) return;
+    try {
+      final paper = await apiClient.fetchCandidateAssessment();
+      _applyAssessmentPaper(paper);
+      if (notify) notifyListeners();
+    } catch (_) {}
+  }
+
+  void _applyAssessmentPaper(Map<String, dynamic> paper) {
+    _assessmentTimerMinutes =
+        (paper['timerMinutes'] as num?)?.toInt().clamp(0, 600) ?? 0;
+    _assessmentTotalBankQuestions =
+        (paper['totalBankQuestions'] as num?)?.toInt() ?? 0;
+    final pass = (paper['passThreshold'] as num?)?.toDouble();
+    if (pass != null && pass > 0) {
+      _assessmentPassThreshold = pass;
+    }
+
+    final rawList = paper['questions'] as List<dynamic>? ?? [];
+    final parsed = <QuizQuestion>[];
+    for (var i = 0; i < rawList.length; i++) {
+      final raw = rawList[i];
+      if (raw is! Map<String, dynamic>) continue;
+      final qText = (raw['question'] ?? '').toString().trim();
+      final rawOpts = raw['options'] as List<dynamic>? ?? [];
+      final opts = rawOpts
+          .map((o) => o.toString().trim())
+          .where((o) => o.isNotEmpty)
+          .toList();
+      if (qText.isEmpty || opts.length < 2) continue;
+      final corr = ((raw['correctIndex'] as num?)?.toInt() ?? 0).clamp(
+        0,
+        opts.length - 1,
+      );
+      parsed.add(
+        QuizQuestion(
+          id: (raw['id'] ?? 'aq-$i').toString(),
+          question: qText,
+          options: opts,
+          correctIndex: corr,
+        ),
+      );
+    }
+    _liveAssessmentQuestions = parsed;
+  }
+
   AssessmentAttempt submitAssessment(Map<int, int> selectedAnswers) {
+    final activeQuestions = assessmentQuestions;
     var correct = 0;
-    for (var i = 0; i < assessmentQuestions.length; i++) {
-      if (selectedAnswers[i] == assessmentQuestions[i].correctIndex) {
+    for (var i = 0; i < activeQuestions.length; i++) {
+      if (selectedAnswers[i] == activeQuestions[i].correctIndex) {
         correct++;
       }
     }
-    final percent = (correct / assessmentQuestions.length) * 100.0;
-    final passed = percent >= assessmentPassThreshold;
+    final totalCount = activeQuestions.isEmpty ? 1 : activeQuestions.length;
+    final percent = (correct / totalCount) * 100.0;
+    final passed = percent >= _assessmentPassThreshold;
     final attempt = AssessmentAttempt(
       attemptNumber: _assessmentAttempts.length + 1,
       correctAnswers: correct,
-      totalQuestions: assessmentQuestions.length,
+      totalQuestions: totalCount,
       scorePercent: percent,
       passed: passed,
       submittedAt: DateTime.now(),
@@ -1004,7 +1242,7 @@ class TrainingController extends ChangeNotifier {
     _syncAsync(() async {
       await apiClient.submitAssessment(
         correctAnswers: correct,
-        totalQuestions: assessmentQuestions.length,
+        totalQuestions: totalCount,
       );
     });
     return attempt;
@@ -1222,6 +1460,28 @@ class TrainingController extends ChangeNotifier {
     return _mockInterviewResult!;
   }
 
+  Future<void> _flushStageChecklistsToServer() async {
+    if (!_isLiveMode) return;
+    _pendingChecklistsSync = true;
+    await _persistActiveSession();
+    try {
+      await apiClient.saveStageChecklists(
+        completedNismModuleIds: _nismModules
+            .where((m) => m.isCompleted)
+            .map((m) => m.id)
+            .toList(),
+        checkedGroomingItems: _checkedGroomingItems.toList(),
+      );
+      _pendingChecklistsSync = false;
+      _lastSyncMessage = 'Synced with Spring Boot API';
+      await _persistActiveSession();
+      notifyListeners();
+    } catch (e) {
+      _lastSyncMessage = 'Checklist sync queued: $e';
+      notifyListeners();
+    }
+  }
+
   // --- Stage 5 Actions ---
   void toggleGroomingChecklistItem(int index) {
     if (_checkedGroomingItems.contains(index)) {
@@ -1230,6 +1490,9 @@ class TrainingController extends ChangeNotifier {
       _checkedGroomingItems.add(index);
     }
     notifyListeners();
+    if (_isLiveMode) {
+      _flushStageChecklistsToServer();
+    }
   }
 
   void submitGroomingVideo(String fileName) {
@@ -1287,6 +1550,9 @@ class TrainingController extends ChangeNotifier {
         )
         .toList();
     notifyListeners();
+    if (_isLiveMode) {
+      _flushStageChecklistsToServer();
+    }
   }
 
   void submitNismResult({

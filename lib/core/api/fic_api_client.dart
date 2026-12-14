@@ -127,6 +127,53 @@ class FicApiClient {
     throw lastError ?? ApiException('Server took too long to wake up');
   }
 
+  Future<Map<String, dynamic>> _sendJsonWithWakeRetry({
+    required String method,
+    required String path,
+    required Map<String, dynamic> payload,
+    int maxAttempts = 4,
+  }) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final encoded = jsonEncode(payload);
+    Object? lastError;
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        final http.Response res = switch (method) {
+          'PUT' => await _client
+              .put(uri, headers: _headers(), body: encoded)
+              .timeout(const Duration(seconds: 30)),
+          _ => await _client
+              .post(uri, headers: _headers(), body: encoded)
+              .timeout(const Duration(seconds: 30)),
+        };
+
+        if ((res.statusCode == 502 ||
+                res.statusCode == 503 ||
+                res.statusCode == 504) &&
+            attempt < maxAttempts) {
+          lastError = ApiException(
+            'Server waking up (${res.statusCode})',
+            statusCode: res.statusCode,
+          );
+          await Future<void>.delayed(Duration(seconds: attempt * 2));
+          continue;
+        }
+        return _decodeResponse(res) as Map<String, dynamic>;
+      } on ApiException {
+        rethrow;
+      } catch (e) {
+        lastError = e;
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(Duration(seconds: attempt * 2));
+          continue;
+        }
+      }
+    }
+
+    throw lastError ?? ApiException('Sync timed out');
+  }
+
   Future<Map<String, dynamic>> fetchDashboard() async {
     final res = await _client
         .get(Uri.parse('$baseUrl/candidate/dashboard'), headers: _headers())
@@ -135,30 +182,41 @@ class FicApiClient {
   }
 
   Future<Map<String, dynamic>> completeBankPrep() async {
-    final res = await _client
-        .post(
-          Uri.parse('$baseUrl/candidate/bank-prep/complete'),
-          headers: _headers(),
-        )
-        .timeout(const Duration(seconds: 60));
-    return _decodeResponse(res) as Map<String, dynamic>;
+    return _sendJsonWithWakeRetry(
+      method: 'POST',
+      path: '/candidate/bank-prep/complete',
+      payload: const <String, dynamic>{},
+    );
   }
 
   Future<Map<String, dynamic>> saveBankPrepProgress({
     required List<String> completedModuleIds,
+    List<String>? watchedModuleIds,
     required bool allCompleted,
   }) async {
-    final res = await _client
-        .post(
-          Uri.parse('$baseUrl/candidate/bank-prep/progress'),
-          headers: _headers(),
-          body: jsonEncode({
-            'completedModuleIds': completedModuleIds,
-            'allCompleted': allCompleted,
-          }),
-        )
-        .timeout(const Duration(seconds: 60));
-    return _decodeResponse(res) as Map<String, dynamic>;
+    return _sendJsonWithWakeRetry(
+      method: 'POST',
+      path: '/candidate/bank-prep/progress',
+      payload: {
+        'completedModuleIds': completedModuleIds,
+        'watchedModuleIds': ?watchedModuleIds,
+        'allCompleted': allCompleted,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> saveStageChecklists({
+    List<String>? completedNismModuleIds,
+    List<int>? checkedGroomingItems,
+  }) async {
+    return _sendJsonWithWakeRetry(
+      method: 'POST',
+      path: '/candidate/stage-checklists',
+      payload: {
+        'completedNismModuleIds': ?completedNismModuleIds,
+        'checkedGroomingItems': ?checkedGroomingItems,
+      },
+    );
   }
 
   Future<List<dynamic>> fetchModulesByCategory(String category) async {
@@ -173,6 +231,13 @@ class FicApiClient {
 
   Future<List<dynamic>> fetchBankPrepModules() =>
       fetchModulesByCategory('BANK_PREP');
+
+  Future<Map<String, dynamic>> fetchCandidateAssessment() async {
+    final res = await _client
+        .get(Uri.parse('$baseUrl/candidate/assessment'), headers: _headers())
+        .timeout(const Duration(seconds: 60));
+    return _decodeResponse(res) as Map<String, dynamic>;
+  }
 
   String resolveMediaUrl(String s3KeyOrUrl) {
     if (s3KeyOrUrl.startsWith('http://') || s3KeyOrUrl.startsWith('https://')) {
@@ -189,28 +254,22 @@ class FicApiClient {
     required int correctAnswers,
     required int totalQuestions,
   }) async {
-    final res = await _client
-        .post(
-          Uri.parse('$baseUrl/candidate/assessments/submit'),
-          headers: _headers(),
-          body: jsonEncode({
-            'correctAnswers': correctAnswers,
-            'totalQuestions': totalQuestions,
-          }),
-        )
-        .timeout(const Duration(seconds: 60));
-    return _decodeResponse(res) as Map<String, dynamic>;
+    return _sendJsonWithWakeRetry(
+      method: 'POST',
+      path: '/candidate/assessments/submit',
+      payload: {
+        'correctAnswers': correctAnswers,
+        'totalQuestions': totalQuestions,
+      },
+    );
   }
 
   Future<Map<String, dynamic>> saveSelfIntro(String script) async {
-    final res = await _client
-        .put(
-          Uri.parse('$baseUrl/candidate/self-intro'),
-          headers: _headers(),
-          body: jsonEncode({'script': script}),
-        )
-        .timeout(const Duration(seconds: 60));
-    return _decodeResponse(res) as Map<String, dynamic>;
+    return _sendJsonWithWakeRetry(
+      method: 'PUT',
+      path: '/candidate/self-intro',
+      payload: {'script': script},
+    );
   }
 
   Future<Map<String, dynamic>> fetchAiStatus() async {

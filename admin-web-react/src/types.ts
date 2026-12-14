@@ -16,6 +16,19 @@ export interface Bank {
   code: string;
   roleTitle: string;
   description: string;
+  assessmentQuestionCount?: number;
+  assessmentTimerMinutes?: number;
+}
+
+export interface AssessmentQuestionItem {
+  id: string;
+  questionText: string;
+  optionA: string;
+  optionB: string;
+  optionC?: string;
+  optionD?: string;
+  correctIndex: number;
+  sequenceOrder: number;
 }
 
 export interface CandidateRecord {

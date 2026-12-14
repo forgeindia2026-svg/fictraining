@@ -85,4 +85,33 @@ class ScoringAndWorkflowTest {
         Certificate cert = certificateRepo.findByCandidateId(finalProfile.getId()).orElseThrow();
         assertThat(cert.getCertificateCode()).startsWith("FIC-HDFC-");
     }
+
+    @Test
+    void crossDeviceModuleWatchAndChecklistsPersistAcrossReFetch() {
+        Bank hdfc = bankRepo.findByCodeIgnoreCase("HDFC").orElseThrow();
+        workflowService.onboardCandidate(
+                "9876500112",
+                "pass@123",
+                "Sync Test Candidate",
+                "sync@fictraining.in",
+                "9876500112",
+                hdfc.getId());
+
+        workflowService.saveBankPrepProgress(
+                "9876500112",
+                java.util.List.of("mod-1", "mod-2"),
+                java.util.List.of("mod-1", "mod-2", "mod-3"),
+                false);
+        workflowService.saveStageChecklists(
+                "9876500112",
+                java.util.List.of("nism-1"),
+                java.util.List.of(0, 2));
+
+        CandidateProfile reloaded = workflowService.getByLoginId("9876500112");
+        assertThat(reloaded.getCompletedModuleIds()).isEqualTo("mod-1,mod-2");
+        assertThat(reloaded.getWatchedModuleIds()).isEqualTo("mod-1,mod-2,mod-3");
+        assertThat(reloaded.getCompletedNismModuleIds()).isEqualTo("nism-1");
+        assertThat(reloaded.getCheckedGroomingItems()).isEqualTo("0,2");
+        assertThat(reloaded.isBankPrepCompleted()).isFalse();
+    }
 }

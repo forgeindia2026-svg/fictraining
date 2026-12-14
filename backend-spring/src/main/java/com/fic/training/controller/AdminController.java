@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fic.training.entity.*;
 import com.fic.training.model.Enums.ReviewStatus;
 import com.fic.training.repository.*;
+import com.fic.training.service.AssessmentBankService;
+import com.fic.training.service.AssessmentPdfParserService;
 import com.fic.training.service.CandidateWorkflowService;
 import com.fic.training.service.CloudinaryStorageService;
 import com.fic.training.service.LiveInterviewMonitorService;
@@ -34,6 +36,8 @@ public class AdminController {
     private final AssessmentAttemptRepository attemptRepo;
     private final CertificateRepository certificateRepo;
     private final CandidateWorkflowService workflowService;
+    private final AssessmentBankService assessmentBankService;
+    private final AssessmentPdfParserService assessmentPdfParserService;
     private final CloudinaryStorageService cloudinaryStorageService;
     private final LiveInterviewMonitorService liveMonitorService;
     private final ObjectMapper objectMapper;
@@ -49,6 +53,8 @@ public class AdminController {
             AssessmentAttemptRepository attemptRepo,
             CertificateRepository certificateRepo,
             CandidateWorkflowService workflowService,
+            AssessmentBankService assessmentBankService,
+            AssessmentPdfParserService assessmentPdfParserService,
             CloudinaryStorageService cloudinaryStorageService,
             LiveInterviewMonitorService liveMonitorService,
             ObjectMapper objectMapper) {
@@ -62,6 +68,8 @@ public class AdminController {
         this.attemptRepo = attemptRepo;
         this.certificateRepo = certificateRepo;
         this.workflowService = workflowService;
+        this.assessmentBankService = assessmentBankService;
+        this.assessmentPdfParserService = assessmentPdfParserService;
         this.cloudinaryStorageService = cloudinaryStorageService;
         this.liveMonitorService = liveMonitorService;
         this.objectMapper = objectMapper;
@@ -686,6 +694,80 @@ public class AdminController {
     private String cleanOpt(String val) {
         if (val == null || val.trim().isEmpty()) return null;
         return val.trim();
+    }
+
+    public record AssessmentConfigRequest(int questionCount, int timerMinutes) {}
+    public record BulkAssessmentQuestionsRequest(
+            @NotNull UUID bankId,
+            boolean replaceExisting,
+            @NotNull List<AssessmentBankService.QuestionPayload> questions) {}
+    public record SingleAssessmentQuestionRequest(
+            @NotNull UUID bankId,
+            @NotBlank String question,
+            @NotBlank String optionA,
+            @NotBlank String optionB,
+            String optionC,
+            String optionD,
+            Integer correctIndex) {}
+
+    @PatchMapping("/banks/{bankId}/assessment-config")
+    public Bank updateBankAssessmentConfig(
+            @PathVariable UUID bankId,
+            @RequestBody AssessmentConfigRequest req) {
+        return assessmentBankService.updateAssessmentConfig(bankId, req.questionCount(), req.timerMinutes());
+    }
+
+    @GetMapping("/assessment-questions")
+    public Map<String, Object> listAssessmentQuestions(@RequestParam UUID bankId) {
+        Bank bank = assessmentBankService.requireBank(bankId);
+        List<AssessmentQuestion> questions = assessmentBankService.listForBank(bankId);
+        Map<String, Object> res = new java.util.LinkedHashMap<>();
+        res.put("bankId", bank.getId());
+        res.put("bankName", bank.getName());
+        res.put("assessmentQuestionCount", bank.getAssessmentQuestionCount());
+        res.put("assessmentTimerMinutes", bank.getAssessmentTimerMinutes());
+        res.put("questions", questions);
+        return res;
+    }
+
+    @PostMapping(value = "/assessment-questions/parse-pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AssessmentPdfParserService.ParseResult parseAssessmentPdf(
+            @RequestParam("file") MultipartFile file) throws Exception {
+        return assessmentPdfParserService.parsePdf(file.getBytes());
+    }
+
+    @PostMapping("/assessment-questions/bulk")
+    public Map<String, Object> saveBulkAssessmentQuestions(
+            @Valid @RequestBody BulkAssessmentQuestionsRequest req) {
+        List<AssessmentQuestion> saved = assessmentBankService.saveBulk(
+                req.bankId(), req.replaceExisting(), req.questions());
+        return Map.of("savedCount", saved.size(), "questions", saved);
+    }
+
+    @PostMapping("/assessment-questions")
+    public AssessmentQuestion createAssessmentQuestion(
+            @Valid @RequestBody SingleAssessmentQuestionRequest req) {
+        return assessmentBankService.createSingle(
+                req.bankId(),
+                new AssessmentBankService.QuestionPayload(
+                        req.question(), req.optionA(), req.optionB(), req.optionC(), req.optionD(), req.correctIndex()));
+    }
+
+    @PatchMapping("/assessment-questions/{id}")
+    public AssessmentQuestion updateAssessmentQuestion(
+            @PathVariable UUID id,
+            @RequestBody AssessmentBankService.QuestionPayload req) {
+        return assessmentBankService.updateSingle(id, req);
+    }
+
+    @DeleteMapping("/assessment-questions/{id}")
+    public void deleteAssessmentQuestion(@PathVariable UUID id) {
+        assessmentBankService.deleteSingle(id);
+    }
+
+    @DeleteMapping("/assessment-questions/bank/{bankId}")
+    public void clearBankAssessmentQuestions(@PathVariable UUID bankId) {
+        assessmentBankService.clearBank(bankId);
     }
 
     @DeleteMapping("/modules/{id}")

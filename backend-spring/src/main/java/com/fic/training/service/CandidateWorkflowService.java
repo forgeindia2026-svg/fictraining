@@ -153,17 +153,24 @@ public class CandidateWorkflowService {
 
     @Transactional
     public CandidateProfile saveBankPrepProgress(String loginId, List<String> completedIds, boolean allDone) {
+        return saveBankPrepProgress(loginId, completedIds, null, allDone);
+    }
+
+    /**
+     * Persist per-module Bank Prep completion & video watch flags across devices.
+     */
+    @Transactional
+    public CandidateProfile saveBankPrepProgress(
+            String loginId,
+            List<String> completedIds,
+            List<String> watchedIds,
+            boolean allDone) {
         CandidateProfile c = getByLoginId(loginId);
-        if (completedIds == null || completedIds.isEmpty()) {
-            c.setCompletedModuleIds(null);
-        } else {
-            String joined = completedIds.stream()
-                    .filter(s -> s != null && !s.trim().isEmpty())
-                    .map(String::trim)
-                    .distinct()
-                    .reduce((a, b) -> a + "," + b)
-                    .orElse(null);
-            c.setCompletedModuleIds(joined);
+        if (completedIds != null) {
+            c.setCompletedModuleIds(joinDistinctCsv(completedIds));
+        }
+        if (watchedIds != null) {
+            c.setWatchedModuleIds(joinDistinctCsv(watchedIds));
         }
         if (allDone) {
             c.setBankPrepCompleted(true);
@@ -172,6 +179,38 @@ public class CandidateWorkflowService {
             }
         }
         return candidateRepo.save(c);
+    }
+
+    /**
+     * Persist NISM study module & Grooming checklist items so switching phones preserves checkmarks.
+     */
+    @Transactional
+    public CandidateProfile saveStageChecklists(
+            String loginId,
+            List<String> completedNismModuleIds,
+            List<Integer> checkedGroomingItems) {
+        CandidateProfile c = getByLoginId(loginId);
+        if (completedNismModuleIds != null) {
+            c.setCompletedNismModuleIds(joinDistinctCsv(completedNismModuleIds));
+        }
+        if (checkedGroomingItems != null) {
+            List<String> indexStrings = checkedGroomingItems.stream()
+                    .filter(i -> i != null && i >= 0)
+                    .map(String::valueOf)
+                    .toList();
+            c.setCheckedGroomingItems(joinDistinctCsv(indexStrings));
+        }
+        return candidateRepo.save(c);
+    }
+
+    private static String joinDistinctCsv(List<String> values) {
+        if (values == null || values.isEmpty()) return null;
+        return values.stream()
+                .filter(s -> s != null && !s.trim().isEmpty())
+                .map(String::trim)
+                .distinct()
+                .reduce((a, b) -> a + "," + b)
+                .orElse(null);
     }
 
     @Transactional

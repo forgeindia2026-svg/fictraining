@@ -3,10 +3,12 @@ package com.fic.training.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fic.training.entity.*;
 import com.fic.training.repository.*;
+import com.fic.training.service.AssessmentBankService;
 import com.fic.training.service.CandidateWorkflowService;
 import com.fic.training.service.CloudinaryStorageService;
 import com.fic.training.service.LiveInterviewMonitorService;
 import com.fic.training.service.S3MediaService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.multipart.MultipartFile;
 import com.fic.training.service.ai.MockInterviewAiService;
 import com.fic.training.service.ai.NeuralTtsService;
@@ -31,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class CandidateController {
 
     private final CandidateWorkflowService workflowService;
+    private final AssessmentBankService assessmentBankService;
     private final S3MediaService s3MediaService;
     private final CloudinaryStorageService cloudinaryStorageService;
     private final LiveInterviewMonitorService liveMonitorService;
@@ -43,9 +46,11 @@ public class CandidateController {
     private final GroomingSubmissionRepository groomingRepo;
     private final NismSubmissionRepository nismRepo;
     private final CertificateRepository certificateRepo;
+    private final double assessmentPassThreshold;
 
     public CandidateController(
             CandidateWorkflowService workflowService,
+            AssessmentBankService assessmentBankService,
             S3MediaService s3MediaService,
             CloudinaryStorageService cloudinaryStorageService,
             LiveInterviewMonitorService liveMonitorService,
@@ -57,8 +62,10 @@ public class CandidateController {
             MockInterviewRepository mockRepo,
             GroomingSubmissionRepository groomingRepo,
             NismSubmissionRepository nismRepo,
-            CertificateRepository certificateRepo) {
+            CertificateRepository certificateRepo,
+            @Value("${fic.scoring.assessment-pass-threshold:70.0}") double assessmentPassThreshold) {
         this.workflowService = workflowService;
+        this.assessmentBankService = assessmentBankService;
         this.s3MediaService = s3MediaService;
         this.cloudinaryStorageService = cloudinaryStorageService;
         this.liveMonitorService = liveMonitorService;
@@ -71,6 +78,7 @@ public class CandidateController {
         this.groomingRepo = groomingRepo;
         this.nismRepo = nismRepo;
         this.certificateRepo = certificateRepo;
+        this.assessmentPassThreshold = assessmentPassThreshold;
     }
 
     public record AssessmentSubmitRequest(int correctAnswers, int totalQuestions) {}
@@ -129,7 +137,13 @@ public class CandidateController {
         return res;
     }
 
-    public record BankPrepProgressRequest(List<String> completedModuleIds, boolean allCompleted) {}
+    public record BankPrepProgressRequest(
+            List<String> completedModuleIds,
+            List<String> watchedModuleIds,
+            boolean allCompleted) {}
+    public record StageChecklistsRequest(
+            List<String> completedNismModuleIds,
+            List<Integer> checkedGroomingItems) {}
 
     @PostMapping("/bank-prep/complete")
     public CandidateProfile completeBankPrep(Authentication auth) {
@@ -141,7 +155,15 @@ public class CandidateController {
             Authentication auth,
             @RequestBody BankPrepProgressRequest req) {
         return workflowService.saveBankPrepProgress(
-                auth.getName(), req.completedModuleIds(), req.allCompleted());
+                auth.getName(), req.completedModuleIds(), req.watchedModuleIds(), req.allCompleted());
+    }
+
+    @PostMapping("/stage-checklists")
+    public CandidateProfile saveStageChecklists(
+            Authentication auth,
+            @RequestBody StageChecklistsRequest req) {
+        return workflowService.saveStageChecklists(
+                auth.getName(), req.completedNismModuleIds(), req.checkedGroomingItems());
     }
 
     @GetMapping("/modules")
@@ -151,6 +173,12 @@ public class CandidateController {
         CandidateProfile c = workflowService.getByLoginId(auth.getName());
         return moduleRepo.findByBankIdAndCategoryOrderByDayNumberAscSequenceOrderAsc(
                 c.getBank().getId(), category.toUpperCase());
+    }
+
+    @GetMapping("/assessment")
+    public Map<String, Object> getAssessmentPaper(Authentication auth) {
+        CandidateProfile c = workflowService.getByLoginId(auth.getName());
+        return assessmentBankService.buildCandidateAssessmentPaper(c.getBank(), assessmentPassThreshold);
     }
 
     @PostMapping("/assessments/submit")

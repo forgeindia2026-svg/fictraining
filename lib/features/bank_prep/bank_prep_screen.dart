@@ -505,11 +505,13 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
   bool _videoWatchedFully = false;
   bool _enforcingSeek = false;
 
-  /// Lessons already completed earlier can be re-watched freely.
+  /// Lessons already watched fully or completed earlier can be scrubbed freely.
   bool get _skipLocked {
     final modules = widget.controller.bankPrepModules;
     if (_currentIndex < 0 || _currentIndex >= modules.length) return true;
-    return !modules[_currentIndex].isCompleted;
+    final current = modules[_currentIndex];
+    return !current.isCompleted &&
+        !widget.controller.isBankPrepVideoWatched(current.id);
   }
 
   void _onVideoTick() {
@@ -552,6 +554,10 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
         (v.position >= dur - const Duration(milliseconds: 800) ||
             (v.isCompleted))) {
       _videoWatchedFully = true;
+      final modules = widget.controller.bankPrepModules;
+      if (_currentIndex >= 0 && _currentIndex < modules.length) {
+        widget.controller.markBankPrepVideoWatched(modules[_currentIndex].id);
+      }
     }
     setState(() {});
   }
@@ -622,9 +628,7 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
   bool _isPlayingAudio = false;
 
   void _advanceToNextLessonOrFinish(StudyModule module, List<StudyModule> modules) {
-    if (!module.isCompleted) {
-      widget.controller.toggleBankPrepModule(module.id);
-    }
+    widget.controller.markBankPrepModuleCompleted(module.id);
     _tts.stop();
     _videoController?.pause();
     if (_currentIndex < modules.length - 1) {
@@ -656,7 +660,8 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
     await _videoController?.dispose();
     _videoController = null;
     _maxWatched = Duration.zero;
-    _videoWatchedFully = false;
+    final module = widget.controller.bankPrepModules[_currentIndex];
+    _videoWatchedFully = widget.controller.isBankPrepVideoWatched(module.id);
     _enforcingSeek = false;
     if (mounted) {
       setState(() {
@@ -664,7 +669,6 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
         _videoError = null;
       });
     }
-    final module = widget.controller.bankPrepModules[_currentIndex];
     final url = module.videoUrl;
     if (url == null || url.isEmpty) return;
 
@@ -1351,7 +1355,8 @@ class _LessonPlayerScreenState extends State<_LessonPlayerScreen>
                           _videoInitialized;
                   final bool videoGatePassed = module.isCompleted ||
                       !hasLessonVideo ||
-                      _videoWatchedFully;
+                      _videoWatchedFully ||
+                      widget.controller.isBankPrepVideoWatched(module.id);
                   final bool hasNextLesson =
                       _currentIndex < modules.length - 1;
 

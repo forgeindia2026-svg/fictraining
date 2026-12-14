@@ -4,6 +4,7 @@ import {
   BookOpen,
   Building2,
   CheckCircle2,
+  ClipboardList,
   ExternalLink,
   Eye,
   EyeOff,
@@ -33,12 +34,14 @@ import {
   GroomingReviewItem,
   NismReviewItem,
 } from './types';
+import { AssessmentBankPanel } from './components/AssessmentBankPanel';
 
 type NavTab =
   | 'dashboard'
   | 'candidates'
   | 'banks'
   | 'content'
+  | 'assessment'
   | 'mock_videos'
   | 'grooming'
   | 'nism';
@@ -2384,6 +2387,12 @@ export default function App() {
           <BookOpen size={17} /> Training Videos &amp; PDFs
         </button>
         <button
+          className={`nav-btn ${activeTab === 'assessment' ? 'active' : ''}`}
+          onClick={() => setActiveTab('assessment')}
+        >
+          <ClipboardList size={17} /> Assessment PDF &amp; Timer
+        </button>
+        <button
           className={`nav-btn ${activeTab === 'mock_videos' ? 'active' : ''}`}
           onClick={() => setActiveTab('mock_videos')}
         >
@@ -4138,6 +4147,14 @@ export default function App() {
               </div>
             </div>
           </>
+        )}
+
+        {activeTab === 'assessment' && (
+          <AssessmentBankPanel
+            banks={banks}
+            apiBaseUrl={API_BASE_URL}
+            token={adminUser?.mode === 'LIVE' ? adminUser.token : undefined}
+          />
         )}
 
         {activeTab === 'grooming' && (

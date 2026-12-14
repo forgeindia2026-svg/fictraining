@@ -37,6 +37,15 @@ public class CandidateProfile {
     @Column(name = "completed_module_ids", columnDefinition = "TEXT")
     private String completedModuleIds;
 
+    @Column(name = "watched_module_ids", columnDefinition = "TEXT")
+    private String watchedModuleIds;
+
+    @Column(name = "completed_nism_module_ids", columnDefinition = "TEXT")
+    private String completedNismModuleIds;
+
+    @Column(name = "checked_grooming_items", columnDefinition = "TEXT")
+    private String checkedGroomingItems;
+
     @Column(name = "self_intro_script", columnDefinition = "TEXT")
     private String selfIntroScript;
 
@@ -63,6 +72,12 @@ public class CandidateProfile {
     public void setBankPrepCompleted(boolean bankPrepCompleted) { this.bankPrepCompleted = bankPrepCompleted; }
     public String getCompletedModuleIds() { return completedModuleIds; }
     public void setCompletedModuleIds(String completedModuleIds) { this.completedModuleIds = completedModuleIds; }
+    public String getWatchedModuleIds() { return watchedModuleIds; }
+    public void setWatchedModuleIds(String watchedModuleIds) { this.watchedModuleIds = watchedModuleIds; }
+    public String getCompletedNismModuleIds() { return completedNismModuleIds; }
+    public void setCompletedNismModuleIds(String completedNismModuleIds) { this.completedNismModuleIds = completedNismModuleIds; }
+    public String getCheckedGroomingItems() { return checkedGroomingItems; }
+    public void setCheckedGroomingItems(String checkedGroomingItems) { this.checkedGroomingItems = checkedGroomingItems; }
     public String getSelfIntroScript() { return selfIntroScript; }
     public void setSelfIntroScript(String selfIntroScript) { this.selfIntroScript = selfIntroScript; }
     public BigDecimal getOverallScore() { return overallScore; }
